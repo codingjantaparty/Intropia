@@ -162,6 +162,15 @@ export function city(scene){
   b(x,y,z,.72,.035,.05,dark,box,0,0,.03*x)
   b(x,y-.32,z,.65,.68,.08,[0xff753e,0xffda50,0x12ba9f,0xed3772][(i+16)%4],cone,0,0,Math.PI)
  }
+ for(let x=-100;x<=100;x+=18)for(const z of [-104,104,0]){
+  if(Math.abs(z)<12)continue
+  const h=10+rand()*6
+  b(x,0,z,1.1,h,1.1,0x6b4a32,cyl)
+  for(let k=0;k<7;k++){
+   const a=k*.9,r=3.1+rand()
+   b(x+Math.sin(a)*r,h+1.2,z+Math.cos(a)*r,1.6,.35,4.2,k%2?0x1f7a45:0x2f9c58,cone,1.2,a,0)
+  }
+ }
  for(const [y,w,h,c] of [[10,6.5,20,0xc76049],[13,7.5,.6,cream],[19,7.3,.6,cream],[20,5,2,0xcd6940],[21,6,.5,cream],[25,.2,4,0xffac25]])
   b(14,y,-14,w,h,w,c)
  b(14,21.5,-14,5.6,5.5,5.6,0xffad4e,oval)

@@ -1,6 +1,6 @@
 import * as T from './three.module.js'
 import {city,colors,car,person,auto} from './city.js'
-import {stops,open as clearPath} from './sim.js'
+import {stops,story,open as clearPath} from './sim.js'
 const el=id=>document.getElementById(id)
 const renderer=new T.WebGLRenderer({antialias:true})
 renderer.domElement.id='world'
@@ -85,22 +85,27 @@ socket.onmessage=e=>{
    tag.textContent='Player '+(p.id+1)
    models.set(p.id,{vehicle,body,tag,x:p.x,z:p.z,a:p.a})
   }
-  const m=models.get(p.id)
-  if(p.horn&&!m.horn){tone(390);tone(493)}
-  m.horn=p.horn
-  m.vehicle.visible=true;m.body.visible=!!p.car
-  if(p.id===id){
-   if(previous!==undefined&&previous!==p.stage){
-    toast(p.stage%2?'Parcel collected • Head to '+stops[p.stage][2]:'Delivered  +₹500')
-    tone(p.stage%2?660:880)
+   const m=models.get(p.id)
+   if(p.horn&&!m.horn){tone(390);tone(493)}
+   m.horn=p.horn
+   m.vehicle.visible=true;m.body.visible=!!p.car
+   if(p.id===id){
+    if(previous!==undefined&&previous!==p.stage){
+     toast((p.late?'Late • ':'')+story[previous].done)
+     tone(p.late?330:880)
+    }
+    previous=p.stage
+    const mission=story[p.stage]
+    el('cash').textContent='₹ '+p.cash.toLocaleString('en-IN')
+    el('mode').textContent=p.car?'Enter car':'Exit car'
+    el('chapter').textContent='CHAPTER '+String(p.stage+1).padStart(2,'0')
+    el('pay').textContent=mission.pay<0?'−₹'+(-mission.pay):mission.pay>0?'+₹'+mission.pay:''
+    el('place').textContent=mission.title+' • '+stops[mission.place][2]
+    el('brief').textContent=mission.brief
+    el('clock').textContent=p.timeLeft===null||p.timeLeft===undefined?'':(p.timeLeft>0?'Time left: '+Math.ceil(p.timeLeft)+'s':'Time up')
+    el('speed').textContent=String(Math.round(Math.abs(p.v)*3.6)).padStart(3,'0')
+    el('meter').style.width=Math.abs(p.v)*3.125+'%'
    }
-   previous=p.stage
-   el('cash').textContent='₹ '+p.cash.toLocaleString('en-IN')
-   el('mode').textContent=p.car?'Enter car':'Exit car'
-   el('place').textContent=stops[p.stage][2]
-   el('speed').textContent=String(Math.round(Math.abs(p.v)*3.6)).padStart(3,'0')
-   el('meter').style.width=Math.abs(p.v)*3.125+'%'
-  }
  }
 }
 const ctx=el('map').getContext('2d')
@@ -157,9 +162,10 @@ function draw(ms){
   r.position.set((Math.floor(i/2)-2)*54+dir*5.3,0,dir*t)
   r.rotation.y=dir===1?Math.PI:0
  })
- const [x,z]=stops[p.stage]
+ const [x,z]=stops[story[p.stage].place]
  ring.position.set(x,.16,z);marker.position.set(x,3.6+.35*Math.sin(ms*.004),z);marker.rotation.y=ms*.002
- el('mission').textContent=p.car?(Math.hypot(p.car.x-p.x,p.car.z)<4?'Press E to enter your car':'Return to your car'):(p.stage%2?'Deliver parcel':'Pick up parcel')+'  •  '+Math.round(Math.hypot(p.x-x,p.z-z))+' m'
+ const needCar=story[p.stage].kind==='drive'
+ el('mission').textContent=(p.car?(Math.hypot(p.car.x-p.x,p.car.z)<4?'Press E to enter your car':'Return to your car'):needCar?'Bring a car':'Go on foot')+'  •  '+Math.round(Math.hypot(p.x-x,p.z-z))+' m'
  radar(p,x,z)
  renderer.render(scene,camera)
 }

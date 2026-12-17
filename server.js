@@ -44,5 +44,5 @@ setInterval(()=>{
  const packet=JSON.stringify({players:[...players.values()],time:Date.now()})
  for(const ws of sockets.clients)if(ws.readyState===1&&ws.bufferedAmount<8192)ws.send(packet)
 },1000/60)
-server.listen(Number(process.env.PORT||3077),process.env.HOST||'127.0.0.1',()=>console.log('Gulabpur listening',server.address()))
+server.listen(Number(process.env.PORT||3077),process.env.HOST||'127.0.0.1',()=>console.log('MCV India listening',server.address()))
 

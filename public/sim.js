@@ -2,11 +2,24 @@ export const stops=[
  [-3,0,'Ghanta Ghar'],[-54,0,'Moti Bazaar'],[-54,-54,'Raja Cinema'],
  [54,-54,'Civil Lines'],[54,54,'Chai Chowk'],[0,54,'Station Road']
 ]
+export const story=[
+ {place:0,title:'Chai Run',kind:'walk',pay:100,brief:"Papa's salary is stuck. Run chai for Sharma Sweets.",done:'₹100 earned. Small, but it is something.'},
+ {place:1,title:'Coaching Fees',kind:'walk',pay:150,brief:'Your cousin needs tuition fees by evening. Moti Bazaar pays cash.',done:'₹150. The clerk counted the notes twice.'},
+ {place:3,title:'The Interview',kind:'drive',pay:800,limit:75,brief:'The IT firm in Civil Lines is hiring. Take the car. Do not be late.',done:'₹800 advance. The job is promised "by Monday".'},
+ {place:2,title:'Bike Repair',kind:'walk',pay:200,brief:"Ravi bhai's scooter died near Raja Cinema. He pays what he can.",done:'₹200 and a promise of more "when the film money comes".'},
+ {place:5,title:'Wedding Shift',kind:'drive',pay:300,brief:'Catering shift at a Station Road wedding. They pay after the baraat.',done:'₹300. Your shoes will never be the same.'},
+ {place:4,title:'EMI Day',kind:'walk',pay:-500,brief:"The two-wheeler EMI is due. The branch at Chai Chowk does not care about your mood.",done:'₹500 gone. One month of peace, if you are lucky.'},
+ {place:0,title:'Night Shift',kind:'drive',pay:600,limit:60,brief:'A call-centre cab run to Ghanta Ghar at 2 AM. Double pay. Keep your eyes open.',done:'₹600. The city never fully sleeps, and neither do you.'},
+ {place:2,title:'Hospital Run',kind:'drive',pay:-300,brief:"Aai's checkup at the clinic near Raja Cinema. The bill arrives before the medicines.",done:'₹300 lighter. Aai says it is nothing. It is never nothing.'},
+ {place:1,title:'The Offer',kind:'walk',pay:2000,brief:'A man at Moti Bazaar offers ₹2000 for one small errand. He does not say what it is.',done:'₹2000. The envelope feels heavier than it looks.'},
+ {place:3,title:'Second Chances',kind:'walk',pay:0,brief:'Return the envelope at Civil Lines, or keep walking. The city is watching.',done:'You returned it. Maybe that is the middle-class way. Maybe it is yours.'}
+]
 export function spawn(id){
- return {id,x:id%2?2:-3,z:33+14*Math.floor(id/2),a:0,v:0,car:null,cash:0,stage:0,horn:false}
+ return {id,x:id%2?2:-3,z:33+14*Math.floor(id/2),a:0,v:0,car:null,cash:0,stage:0,horn:false,late:false,timeLeft:story[0].limit??null}
 }
 export function reset(p){
  Object.assign(p,spawn(p.id),{cash:p.cash,stage:p.stage})
+ p.timeLeft=story[p.stage].limit??null
 }
 export function open(x,z,r){
  const lane=n=>Math.abs(n-Math.round(n/54)*54)
@@ -43,11 +56,21 @@ export function tick(p,keys,dt){
  const x=p.x+p.v*dt*Math.sin(p.a),z=p.z-p.v*dt*Math.cos(p.a)
  if(open(x,z,p.car ? .35 : 2.25)){p.x=x;p.z=z}
  else p.v*=-.22
- const [tx,tz]=stops[p.stage]
- if(!p.car&&Math.hypot(tx-p.x,tz-p.z)<5){
-  p.cash+=p.stage%2?500:0
-  p.stage=(p.stage+1)%stops.length
+ const mission=story[p.stage]
+ const [tx,tz]=stops[mission.place]
+ const arrived=Math.hypot(tx-p.x,tz-p.z)<5&&(mission.kind==='drive'?!!p.car:!p.car)
+ if(arrived)finish(p,false)
+ else if(p.timeLeft!==null&&p.timeLeft!==undefined){
+  p.timeLeft-=dt
+  if(p.timeLeft<=0)finish(p,true)
  }
+}
+function finish(p,late){
+ const mission=story[p.stage]
+ p.cash+=late&&mission.pay>0?Math.round(mission.pay/2):mission.pay
+ p.late=late
+ p.stage=(p.stage+1)%story.length
+ p.timeLeft=story[p.stage].limit??null
 }
 
 
