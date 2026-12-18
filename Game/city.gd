@@ -12,6 +12,12 @@ const SHOPS=[
 var rng=RandomNumberGenerator.new()
 func build(parent):
 	rng.seed=529
+	var world=parent.combat.world
+	world.box(Vector3(0,-.15,0),Vector3(240,.3,240),"CONCRETE")
+	world.box(Vector3(-8.49,.72,4.9),Vector3(1.52,1.38,4),"WOOD_SOLID")
+	world.box(Vector3(-16,10,-16),Vector3(8,20,8),"CONCRETE",null,Basis(Vector3.UP,PI/4))
+	for column in [-55,-31,-10,10,31,55]:
+		world.box(Vector3(column,4,-59),Vector3(1.21,8,1.38),"CONCRETE")
 	var k=Kit.new(parent)
 	k.put(0,-0.15,0,240,0.3,240,"514d58")
 	for side in 2:
@@ -30,6 +36,7 @@ func build(parent):
 				for s in [-1,1]:
 					var px=x+8.1*s
 					for j in [-14,14]:
+						world.box(k.frame*Vector3(px,3.65,z+j),Vector3(.19,7.3,.19),"METAL")
 						k.put(px,3.65,z+j,0.19,7.3,0.19,"655458")
 						k.put(px,6.7,z+j,1.65,0.14,0.12,DARK)
 						k.bar(Vector3(px,5,z+j),Vector3(px-s*1.75,5.97,z+j),0.085,DARK)
@@ -46,6 +53,7 @@ func build(parent):
 		for s in [-1,1]:
 			for j in range(-7,8):
 				var h=rng.randf_range(6,18)
+				world.box(k.frame*Vector3(69*s,h*.5,j*9),Vector3(12,h,8.95),"CONCRETE",null,k.frame.basis)
 				k.put(69*s,h*0.5,j*9,12,h,8.95,WALLS[rng.randi()%7])
 				k.put(69*s,h,j*9,12.4,0.36,9,IVORY)
 				for y in range(2,int(h),3):
@@ -59,6 +67,8 @@ func build(parent):
 	for x in [-26,26]:
 		for z in [-26,26]:
 			k.put(x,0.078,z,37.6,0.15,37.6,"c39983")
+			world.box(Vector3(x,.078,z),Vector3(37.6,.15,37.6),"CONCRETE")
+			world.box(Vector3(x,3,z),Vector3(31.4,6,31.4),"CONCRETE")
 			block(parent,x,z)
 	for z in [15,-36,39]:
 		for i in range(-14,15):
@@ -75,6 +85,7 @@ func build(parent):
 	metro(k)
 	stall(k)
 	for p in [Vector3(-8.19,0,22.5),Vector3(8.19,0,-31.6),Vector3(43.8,0,18)]:
+		world.box(p+Vector3.UP*.68,Vector3(1.42,1.35,2.42),"WOOD_SOLID")
 		fruit_cart(k,p)
 	k.finish()
 
@@ -111,6 +122,7 @@ func block(parent,x,z):
 			var shop=SHOPS[rng.randi()%8]
 			if x==26 and z==26 and face==3:shop=SHOPS[j+1]
 			if x==-26 and z==26 and face==1:shop=SHOPS[j+4]
+			parent.combat.world.box(k.frame*Vector3(0,h/2,-3.21),Vector3(10.39,h,6.42),"CONCRETE",null,k.frame.basis)
 			k.put(0,h/2,-3.21,10.39,h,6.42,c)
 			k.put(0,h,-3.1,10.54,0.29,6.93,IVORY)
 			k.put(0,h+0.49,0,10.38,0.9,0.2,c)

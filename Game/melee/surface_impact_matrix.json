@@ -1,0 +1,135 @@
+{
+  "FLESH": {
+    "isHardSolid": false,
+    "unarmed_punch": {
+      "audioPool": [
+        "thump1",
+        "thump2"
+      ],
+      "vfxType": "blood_burst",
+      "decalType": "blood_splatter"
+    },
+    "baseball_bat": {
+      "audioPool": [
+        "thump1",
+        "thump2"
+      ],
+      "vfxType": "blood_burst",
+      "decalType": "blood_splatter"
+    }
+  },
+  "CONCRETE": {
+    "isHardSolid": true,
+    "unarmed_punch": {
+      "audioPool": [
+        "stone1",
+        "stone2"
+      ],
+      "vfxType": "concrete_dust",
+      "decalType": "wall_crack"
+    },
+    "baseball_bat": {
+      "audioPool": [
+        "stone1",
+        "stone2"
+      ],
+      "vfxType": "concrete_dust",
+      "decalType": "wall_crack"
+    }
+  },
+  "METAL": {
+    "isHardSolid": true,
+    "unarmed_punch": {
+      "audioPool": [
+        "clang1",
+        "clang2"
+      ],
+      "vfxType": "sparks",
+      "decalType": "metal_scuff"
+    },
+    "baseball_bat": {
+      "audioPool": [
+        "clang1",
+        "clang2"
+      ],
+      "vfxType": "sparks",
+      "decalType": "metal_scuff"
+    }
+  },
+  "CAR_BODY": {
+    "isHardSolid": true,
+    "unarmed_punch": {
+      "audioPool": [
+        "door1",
+        "door2"
+      ],
+      "vfxType": "paint_chips",
+      "decalType": "car_dent"
+    },
+    "baseball_bat": {
+      "audioPool": [
+        "door1",
+        "door2"
+      ],
+      "vfxType": "paint_chips",
+      "decalType": "car_dent"
+    }
+  },
+  "CAR_GLASS": {
+    "isHardSolid": false,
+    "unarmed_punch": {
+      "audioPool": [
+        "glass1",
+        "glass2"
+      ],
+      "vfxType": "glass_shatter",
+      "decalType": "none"
+    },
+    "baseball_bat": {
+      "audioPool": [
+        "glass1",
+        "glass2"
+      ],
+      "vfxType": "glass_shatter",
+      "decalType": "none"
+    }
+  },
+  "WOOD_SOLID": {
+    "isHardSolid": true,
+    "unarmed_punch": {
+      "audioPool": [
+        "wood1",
+        "wood2"
+      ],
+      "vfxType": "concrete_dust",
+      "decalType": "wall_crack"
+    },
+    "baseball_bat": {
+      "audioPool": [
+        "wood1",
+        "wood2"
+      ],
+      "vfxType": "concrete_dust",
+      "decalType": "wall_crack"
+    }
+  },
+  "GENERIC_SOLID": {
+    "isHardSolid": true,
+    "unarmed_punch": {
+      "audioPool": [
+        "solid1",
+        "solid2"
+      ],
+      "vfxType": "none",
+      "decalType": "metal_scuff"
+    },
+    "baseball_bat": {
+      "audioPool": [
+        "solid1",
+        "solid2"
+      ],
+      "vfxType": "none",
+      "decalType": "metal_scuff"
+    }
+  }
+}

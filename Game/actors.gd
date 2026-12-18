@@ -1,9 +1,10 @@
 extends RefCounted
 const Kit=preload("res://kit.gd")
+const OFFICER=5
 const MODELS=[
 	preload("res://crowd/suit.glb"),preload("res://crowd/office.glb"),
 	preload("res://crowd/boy.glb"),preload("res://crowd/girl.glb"),
-	preload("res://crowd/elder.glb")]
+	preload("res://crowd/elder.glb"),preload("res://crowd/officer.glb")]
 const DRIVER_SEAT=Vector3(.344,.527,.155)
 const AUTO_SEAT=Vector3(0,.715,-.42)
 
@@ -16,6 +17,8 @@ static func human(parent,kind):
 	var rig=model.get_node("Skeleton3D")
 	person.set_meta("rig",rig)
 	person.set_meta("kind",kind)
+	person.set_meta("height",[1.8,1.68,1.66,1.54,1.72,1.86][kind])
+	person.set_meta("movement_radius",.26)
 	for mesh in rig.get_children():
 		if mesh is MeshInstance3D:
 			mesh.visibility_range_end=46
@@ -41,7 +44,7 @@ static func driver(parent,kind):
 	var person=human(parent,kind)
 	person.name="Driver"
 	var rig=person.get_meta("rig")
-	var factor=.92 if auto_driver else (.91 if kind==0 else 1.0)
+	var factor=.92 if auto_driver else (.91 if kind in [0,OFFICER] else 1.0)
 	person.scale=Vector3.ONE*factor
 	person.position=(AUTO_SEAT if auto_driver else DRIVER_SEAT)-Vector3.UP*rig.get_bone_global_rest(1).origin.y*factor
 	for hip in [1,5]:
@@ -108,8 +111,7 @@ static func player_driver(body):
 	var driver_model=preload("res://hero.gd").new()
 	body.add_child(driver_model)
 	driver_model.name="SeatedPlayer"
-	driver_model.scale=Vector3.ONE*.89
-	driver_model.position=DRIVER_SEAT-Vector3.UP*.79
+	configure_seat(driver_model,false)
 	for i in 2:
 		driver_model.hips[i].rotation.x=1.61
 		driver_model.knees[i].rotation.x=-.48
@@ -118,3 +120,9 @@ static func player_driver(body):
 	driver_model.grip(true)
 	driver_model.hide()
 	return driver_model
+
+static func configure_seat(model,rickshaw):
+	var factor=.92 if rickshaw else .89
+	model.scale=Vector3.ONE*factor
+	model.position=(AUTO_SEAT if rickshaw else DRIVER_SEAT)-Vector3.UP*(.888*factor)
+	for knee in model.knees:knee.rotation.x=-1.18 if rickshaw else -.48

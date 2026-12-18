@@ -1,6 +1,6 @@
 extends RefCounted
 const Kit=preload("res://kit.gd")
-const HOUR_SECONDS=180.0
+
 const START=17.5
 var hours=START
 var lamps=[]
@@ -100,7 +100,7 @@ func glow(parent,at,col,size):
 	glows.append(sprite)
 
 func advance(seconds):
-	hours=fposmod(hours+seconds/HOUR_SECONDS,24.0)
+	hours=fposmod(hours+seconds/game.city.cfg.clockSeconds,24.0)
 	if absf(hours-last_update)>=0.001:apply()
 
 func tick(active):
@@ -174,3 +174,10 @@ func car_lights(vehicle):
 		road_pool(vehicle,s*1.14,-7,6,14)
 		glow(chassis,lens,"fff4cc",1.18)
 		glow(chassis,Vector3(s*0.65,0.916,2.116),"ff2511",1.05)
+
+func density():
+	var config=game.city.cfg
+	for window in config.rush:
+		if hours>=window[0] and hours<window[1]:return config.density[2]
+	if hours>=config.night[0] or hours<config.night[1]:return config.density[0]
+	return config.density[1]

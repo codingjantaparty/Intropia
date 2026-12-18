@@ -1,0 +1,172 @@
+{
+  "personality": {
+	"TIMID": 50,
+	"NORMAL": 35,
+	"AGGRESSIVE": 15
+  },
+  "minSpawnRadius": 45,
+  "maxSpawnRadius": 110,
+  "despawnRadius": 130,
+  "pedCap": 18,
+  "vehicleCap": 9,
+  "damageTiers": [
+	70,
+	40,
+	15,
+	0
+  ],
+  "fireExplosionDelaySec": 4,
+  "wastedHospitalFee": 500,
+  "bustedSettlementFee": 1000,
+  "bubbleSeconds": 2.6,
+  "voiceRange": 23,
+  "stareRadius": 1.2,
+  "stareTime": 3.5,
+  "escalate": 3,
+  "hardBump": 3,
+  "threatRadius": 12,
+  "spectators": 6,
+  "ring": [
+	4.5,
+	6
+  ],
+  "dodgeSpeed": 5,
+  "dodgeDistance": 5,
+  "flightSpeed": 3.6,
+  "recordChance": 0.5,
+  "reactionSeconds": 1.6,
+  "trafficSpeed": 5.2,
+  "brake": 15,
+  "sensor": 3,
+  "honkEscalation": 2,
+  "rageDelay": 6,
+  "honkPeriod": 1.55,
+  "doubleHonk": 0.36,
+  "panicSeconds": 10,
+  "panicRadius": 26,
+  "swerving": 2.6,
+  "pullDelay": 1.5,
+  "batDamage": 14,
+  "crashScale": 3,
+  "heavyImpact": 9,
+  "blastRadius": 8,
+  "blastDamage": 65,
+  "tireBias": 0.34,
+  "roadEnd": 58,
+  "bailKmh": 10,
+  "drag": 4.5,
+  "sideLaunch": 3,
+  "roadRash": 1.8,
+  "rollDrag": 4,
+  "getUpSpeed": 0.65,
+  "getUpSeconds": 0.4,
+  "gravity": 9.81,
+  "safeHeight": 3.5,
+  "fallDamage": 6,
+  "staminaMax": 100,
+  "sprintDrain": 13,
+  "batDrain": 14,
+  "regen": 10,
+  "chaiCost": 20,
+  "chaiHealth": 35,
+  "chaiRange": 2.25,
+  "initialCash": 1250,
+  "breakImpulse": 4,
+  "debrisSeconds": 7,
+  "pickupRadius": 1.5,
+  "cashRange": [
+	5,
+	40
+  ],
+  "lootSeconds": 55,
+  "props": [
+	[
+	  "chair",
+	  -7.1,
+	  6.9
+	],
+	[
+	  "crate",
+	  -7.14,
+	  21
+	],
+	[
+	  "cone",
+	  -5.8,
+	  25
+	],
+	[
+	  "barricade",
+	  6.3,
+	  11
+	],
+	[
+	  "pole",
+	  6.7,
+	  19
+	]
+  ],
+  "witnessRange": 25,
+  "reportSeconds": 4,
+  "maxHeat": 5,
+  "cooldown": [
+	15,
+	30
+  ],
+  "arrestRadius": 2,
+  "arrestDelay": 2.5,
+  "arrestSpeed": 1.3,
+  "pursuitSpeed": 5.8,
+  "clockSeconds": 180,
+  "rush": [
+	[
+	  7,
+	  10
+	],
+	[
+	  17,
+	  20
+	]
+  ],
+  "night": [
+	22,
+	6
+  ],
+  "density": [
+	0.48,
+	0.8,
+	1
+  ],
+  "spawnInterval": 0.75,
+  "hospitals": [
+	[
+	  -8,
+	  38
+	],
+	[
+	  44,
+	  -7
+	]
+  ],
+  "thanas": [
+	[
+	  8,
+	  12
+	],
+	[
+	  -44,
+	  -4
+	]
+  ],
+  "fadeTime": 3,
+  "slowMotion": 0.32,
+  "units": [
+	"CONSTABLE",
+	"POLICE",
+	"RECOVERY"
+  ],
+  "messages": {
+	"WASTED": "Govt Hospital Emergency Fee",
+	"BUSTED": "Thana Settlement Fine"
+  }
+}

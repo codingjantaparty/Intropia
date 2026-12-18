@@ -1,0 +1,43 @@
+{
+  "bump_light": [
+	"Abey andha hai kya?",
+	"Dekh ke chal bhai!",
+	"Aankh band karke chal raha hai kya?"
+  ],
+  "bump_hard_aggro": [
+	"Aaj tu gaya beta!",
+	"Tere ko abhi batata hoon!",
+	"Badtameez!"
+  ],
+  "stare_annoyed": [
+	"Kya ghoor raha hai be?",
+	"Kaam-dhandha nahi hai kya?",
+	"Photo khinchwa le!"
+  ],
+  "traffic_honk_warn": [
+	"Side hatja bhai!!",
+	"Oye hero, sadak baap ki hai kya?",
+	"Hat re saamne se!"
+  ],
+  "traffic_road_rage": [
+	"Utar ke bataun kya?!",
+	"Aaj tera chalaan main kaatunga!"
+  ],
+  "hijack_victim": [
+	"Meri gaadi! Chor! Chor!",
+	"Pakdo saale ko!"
+  ],
+  "panic_flee": [
+	"Bhaago re! Pagal ho gaya!",
+	"Bachao! Police ko bulao!"
+  ],
+  "tamasha_cheer": [
+	"Maar saale ko!",
+	"Arre chhodo bhai, jaane do!",
+	"Video bana, viral hoga!"
+  ],
+  "witness_call": [
+	"Ruk abhi police bulata hoon!",
+	"Hello control room, yahan maar-peet ho rahi hai!"
+  ]
+}

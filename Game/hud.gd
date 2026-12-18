@@ -44,6 +44,32 @@ func _draw():
 	var g=game
 	var w=size.x
 	var h=size.y
+	var combat=g.combat
+	if combat.router.damage_flash>0:
+		for i in 18:
+			draw_rect(Rect2(i*2,i*2,w-4*i,h-4*i),Color(1,.03,.05,combat.router.damage_flash*2*(1-i/18.0)),false,2)
+	if g.debug_combat:
+		var route=combat.router
+		var target=route.last_target
+		panel(24,258,381,120)
+		text(38,283,"HP %d   %s" % [g.health,combat.weapon_id()],15,MINT)
+		text(38,309,"Phase  "+combat.melee.State.keys()[combat.melee.state],15)
+		text(38,333,route.last.get("surfaceType","-")+"  /  "+route.last.get("hitZone","-"),15,GOLD)
+		if target:text(38,358,"NPC %d HP  /  %d hits  /  %s" % [target.health.hp,target.health.meleeHitsTaken,target.state],14)
+		var pop=g.city.population
+		var cfg=g.city.cfg
+		panel(24,384,381,114)
+		text(38,407,"Peds %d   Cars %d   Ring %d-%dm   Reused %d"%[pop.ped_count,pop.car_count,cfg.minSpawnRadius,cfg.maxSpawnRadius,pop.recycled],14,MINT)
+		text(38,431,"Witness %dm   Report %.1fs   Heat %d"%[cfg.witnessRange,g.city.heat.left,g.city.heat.level],14)
+		text(38,455,"F4 Rush    F5 Night    F7 Traffic",14)
+		text(38,479,"F9 Chai    F10 Heat +1    F8 Close",14,GOLD)
+	var heat=g.city.heat
+	if heat.level>0:
+		panel(w-268,166,238,42)
+		var line="HEAT   %d / %d"%[heat.level,g.city.cfg.maxHeat]
+		if heat.hidden>0:line+="    %.1fs"%(heat.cooldown()-heat.hidden)
+		if heat.cornered>0:line="X   Surrender  /  Move away"
+		text(w-249,193,line,16,PINK if heat.hidden==0 or sin(g.elapsed*9)>0 else GOLD,true)
 	panel(w-268,26,238,134)
 	var left=w-249
 	text(left,61,g.cycle.clock_text(),28,WHITE,true)
@@ -55,7 +81,9 @@ func _draw():
 	draw_rect(Rect2(left+28,78,133,10),Color("504059"))
 	draw_rect(Rect2(left+28,78,133*g.health/100.0,10),PINK if g.health>25 else Color("ff542e"))
 	text(left+171,88,str(ceili(g.health)),15)
-	draw_line(Vector2(left,101),Vector2(w-48,101),Color("493e57"))
+	draw_rect(Rect2(left+28,96,133,5),Color("504059"))
+	draw_rect(Rect2(left+28,96,133*g.city.body.stamina/g.city.cfg.staminaMax,5),MINT)
+	if not g.driving and g.pos.distance_to(g.city.stall.point)<=g.city.cfg.chaiRange:text(w/2-96,h-180,"E   CHAI   Rs %d"%g.city.cfg.chaiCost,17,MINT)
 	text(left,124,"₹ "+str(g.cash),17,MINT)
 	text(w-134,124,str(int(Engine.get_frames_per_second()))+" FPS",14)
 	text(left,147,["LOW","MEDIUM","HIGH"][g.quality]+"    /    F2   GRAPHICS",12)
@@ -63,17 +91,27 @@ func _draw():
 	if not g.driving:weapons(g.combat,w,h)
 	if g.driving:
 		panel(w-220,h-174,190,114)
-		text(w-201,h-150,"K A M R A Z",13,MINT)
+		text(w-201,h-150,("PATROL" if g.car==g.city.population.patrol else ("K A M R A Z" if g.chassis else "AUTO-RICKSHAW")),13,MINT)
 		text(w-202,h-97,"%03d" % abs(g.speed*3.6),44,WHITE,true)
 		text(w-91,h-98,"KM/H",14,GOLD)
 		draw_rect(Rect2(w-201,h-83,151,6),Color("584051"))
 		draw_rect(Rect2(w-201,h-83,151*abs(g.speed)/24,6),GOLD)
-	var guide="WASD   Drive      SPACE   Brake      H   Horn      E   Exit      R   Reset" if g.driving else "WASD   Move      SHIFT   Sprint      SPACE   Jump      E   Kamraz      R   Reset"
+		if g.city.damage[g.car].tier==4:text(w/2-122,h-188,"E   BAIL OUT    %.1fs"%g.city.damage[g.car].fire,22,GOLD,true)
+	var entry="Vehicle"
+	if not g.driving:
+		var nearby=g.nearest_vehicle()
+		if nearby:entry="Car" if nearby.has_node("Body") else "Auto"
+	var guide="WASD   Drive      SPACE   Brake      H   Horn      E   Exit      R   Reset" if g.driving else "WASD   Move      SHIFT   Sprint      SPACE   Jump      E   %s      R   Reset" % entry
 	panel(w/2-298,h-64,596,42)
 	text(w/2-278,h-37,guide,15)
 	if g.notice_time>0:
 		panel(w/2-213,h-178,426,45)
 		text(w/2-194,h-149,g.notice,17,GOLD)
+	var bill=g.city.respawn
+	if bill.mode!="":
+		draw_rect(Rect2(Vector2.ZERO,size),Color(.055,.04,.1,minf(1,bill.fade*2)))
+		text(w/2-116,h/2,bill.mode,52,PINK,true)
+		text(w/2-175,h/2+49,"%s   Rs %d"%[g.city.cfg.messages[bill.mode],bill.fee],18,GOLD)
 	if g.paused:
 		draw_rect(Rect2(Vector2.ZERO,size),Color("19152aaa"))
 		panel(w/2-238,h/2-160,476,320)
@@ -119,7 +157,7 @@ func weapons(c,w,h):
 		if c.slots[i]!="":bat_icon(Vector2(x+28,h-98),DARK if chosen else GOLD)
 		else:draw_line(Vector2(x+21,h-97),Vector2(x+31,h-97),Color("82798e"),2)
 	panel(w-265,h-166,235,108)
-	text(w-248,h-139,"CRICKET BAT" if c.equipped() else "FISTS",17,GOLD,true)
+	text(w-248,h-139,"BASEBALL BAT" if c.equipped() else "FISTS",17,GOLD,true)
 	text(w-248,h-116,"LMB   Swing     G   Drop" if c.equipped() else "LMB   Punch     1–6   Select",14)
 	text(w-248,h-94,("Release RMB to throw" if c.aiming else "Hold RMB to aim throw") if c.equipped() else ("1   Equip bat" if c.carrying() else "F   Pick up nearby bat"),14,MINT)
 	text(w-248,h-73,"0   Fists",13)

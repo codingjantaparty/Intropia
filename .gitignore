@@ -12,3 +12,7 @@ Play/LocalData/
 Tools/
 Temp/
 Previous/
+
+# Python caches
+__pycache__/
+*.pyc

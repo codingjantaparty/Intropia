@@ -2,21 +2,22 @@ extends Node3D
 const Bat=preload("res://bat.gd")
 const GRAVITY=Vector3(0,-9.81,0)
 var arc_points=PackedVector3Array()
-const DURATION={"jab":0.42,"swing":0.73,"throw":0.62}
+const Brain=preload("res://melee/npc_combat_brain.gd")
+const Melee=preload("res://melee/melee_combat_controller.gd")
+var world=preload("res://melee/combat_world.gd").new()
+var router=preload("res://melee/combat_impact_router.gd").new()
+var melee=Melee.new()
+var DURATION={}
 var game
-var slots=["Cricket bat","","","","",""]
+var slots=["Baseball bat","","","","",""]
 var selected=-1
 var bat:Node3D
 var partner:Node3D
 var targets=[]
-var reactions={}
 var action=""
 var clock=0.0
 var attack_yaw=0.0
 var attack_pitch=0.0
-var previous_hand=Vector3.ZERO
-var previous_tip=Vector3.ZERO
-var struck=false
 var flash=0.0
 var hits=0
 var airborne=false
@@ -27,65 +28,69 @@ var aiming=false
 var aim_point=Vector3.ZERO
 var aim_actor=null
 var destination=Vector3.ZERO
-var impact=AudioStreamPlayer.new()
-var swish=AudioStreamPlayer.new()
 var recovery=0.0
 
 func setup(host,vendor):
 	game=host
-	bat=Bat.create(self)
+	world.game=game
+	world.vehicles(game.fleet)
+	world.register(game.player)
+	add_child(router)
+	router.setup(host,world)
+	melee.setup(game.player,router)
+	var cfg=router.config
+	DURATION={"jab":cfg.weapons.unarmed_punch.seconds,"swing":cfg.weapons.baseball_bat.seconds,"throw":cfg.throwSeconds}
+	bat=Bat.baseball(self)
 	bat.visible=false
-	partner=game.Actors.human(self,0)
-	partner.position=Vector3(-2.42,0,26.6)
-	partner.rotation.y=PI
-	game.shade(partner,0.39,0.28)
 	targets=game.people.duplicate()
-	targets.append_array([partner,vendor])
-	for npc in targets:
-		reactions[npc]={"home":npc.position,"offset":Vector3.ZERO,"v":Vector3.ZERO,"time":0.0}
-	add_child(impact)
-	add_child(swish)
-	impact.stream=sound_clip(true)
-	swish.stream=sound_clip(false)
-	swish.volume_db=-14
-	impact.volume_db=-8
+	if game.test:
+		partner=game.Actors.human(self,0)
+		partner.position=Vector3(-2.42,0,26.6)
+		partner.rotation.y=PI
+		targets.append(partner)
+	targets.append(vendor)
+	for npc in targets:register_actor(npc)
 
-func sound_clip(hit):
-	var clip=AudioStreamWAV.new()
-	clip.format=AudioStreamWAV.FORMAT_16_BITS
-	clip.mix_rate=22050
-	var bytes=PackedByteArray()
-	bytes.resize(10000)
-	var rng=RandomNumberGenerator.new()
-	rng.seed=12
-	var wind=0.0
-	for i in 5000:
-		var t=i/22050.0
-		wind=lerpf(wind,rng.randf_range(-1,1),0.23)
-		var value=wind*sin(PI*i/5000.0)
-		if hit:value=wind*exp(-43*t)+0.55*sin(TAU*t*(147-200*t))*exp(-24*t)
-		bytes.encode_s16(i*2,int(value*17200))
-	clip.data=bytes
-	return clip
+func register_actor(npc):
+	if not targets.has(npc):targets.append(npc)
+	var ai=Brain.new()
+	ai.setup(npc,router)
+	router.brains[npc.get_instance_id()]=ai
+
+func brain(npc):
+	return router.brains.get(npc.get_instance_id())
+
+func busy(npc):
+	var ai=brain(npc)
+	return ai and ai.busy()
+
+func weapon_id():
+	return "baseball_bat" if equipped() else "unarmed_punch"
 
 func carrying():
-	return slots.has("Cricket bat")
+	return slots.has("Baseball bat")
 
 func equipped():
-	return selected>=0 and slots[selected]=="Cricket bat"
+	return selected>=0 and slots[selected]=="Baseball bat"
 
 func pickup_range():
 	return not carrying() and not airborne and game.pos.distance_to(bat.position)<2.25
 
 func cancel():
+	melee.cancel()
 	aiming=false
 	action=""
 	clock=0
 	game.player.grip(false)
-	if carrying():bat.visible=false
+	if carrying():
+		if bat.get_parent()!=self:bat.reparent(self,true)
+		bat.visible=false
 
 func reset_player():
 	cancel()
+	for ai in router.brains.values():ai.reset()
+	router.last_target=null
+	router.last={}
 	if not carrying():
 		# R recovers items that ended up behind scenery.
 		airborne=false
@@ -97,7 +102,10 @@ func choose(i):
 	if action!="":return
 	aiming=false
 	selected=i if i>=0 and slots[i]!="" and selected!=i else -1
-	if carrying():bat.visible=equipped()
+	if carrying():
+		if not equipped() and bat.get_parent()!=self:bat.reparent(self,true)
+		bat.visible=equipped()
+		if equipped():game.city.brandish(false)
 
 func handle(e):
 	if e is InputEventKey and e.pressed and not e.echo:
@@ -110,9 +118,9 @@ func handle(e):
 			if pickup_range() and not solid((bat.position+game.pos)*0.5+Vector3.UP*0.65):
 				var slot=slots.find("")
 				if slot>=0:
-					slots[slot]="Cricket bat"
+					slots[slot]="Baseball bat"
 					choose(slot)
-					game.tell("Cricket bat picked up")
+					game.tell("Baseball bat picked up")
 			elif not carrying():game.tell("Move closer to the bat to pick it up")
 	if e is InputEventMouseButton:
 		if e.button_index==MOUSE_BUTTON_LEFT and e.pressed:
@@ -125,20 +133,23 @@ func handle(e):
 				begin("throw")
 
 func begin(kind):
-	if action!="" or game.driving or (kind!="jab" and not equipped()):return
+	if game.city.body.down:return
+	if game.driving or (kind!="jab" and not equipped()):return
+	if action!="":
+		if kind==action and kind!="throw":melee.start(weapon_id())
+		return
+	if kind!="throw":
+		if not melee.start(weapon_id()):return
+	else:router.fx.sound(["whoosh1","whoosh2"],hand(),8)
 	trace_aim()
 	action=kind
+	if kind=="swing":game.city.body.drain(game.city.cfg.batDrain)
+	game.city.brandish(true)
 	clock=0
-	struck=false
 	destination=aim_point
 	var delta=destination-(game.player.position+Vector3.UP*1.34)
 	attack_yaw=atan2(-delta.x,-delta.z)
 	attack_pitch=clampf(atan2(delta.y,Vector2(delta.x,delta.z).length()),-0.73,0.47)
-	previous_hand=hand()
-	previous_tip=previous_hand
-	if not game.test:
-		swish.pitch_scale=1.51 if kind=="jab" else 0.87
-		swish.play()
 
 func floor_y(p):
 	var curb=minf(26-absf(absf(p.x)-26),26-absf(absf(p.z)-26))
@@ -146,15 +157,15 @@ func floor_y(p):
 
 func solid(p):
 	if not game.clear_at(p,0.04):return true
-	var v=game.car.to_local(p)
-	if v.y<1.46 and absf(v.x)<0.97 and absf(v.z)<2.22:return true
-	for r in game.traffic:
+	for r in game.fleet:
 		var half=game.Actors.size_of(r)
-		if p.y<(1.46 if half.y>2 else 1.82) and absf(r.position.x-p.x)<half.x and absf(r.position.z-p.z)<half.y:return true
+		var local=r.to_local(p)
+		if local.y<(1.46 if half.y>2 else 1.82) and absf(local.x)<half.x and absf(local.z)<half.y:return true
 	return false
 
 func body_at(p,margin=0.0):
 	for npc in targets:
+		if not world.hurtboxes.has(npc.get_instance_id()):continue
 		var d=p-npc.position
 		d.y-=clampf(d.y,0.29,1.57)
 		if d.length_squared()<pow(0.315+margin,2):return npc
@@ -172,14 +183,31 @@ func trace_aim():
 		if aim_actor:break
 	aim_point.y=maxf(floor_y(aim_point)+0.045,aim_point.y)
 
+const CARRY=Vector3(.25,-.57,-.79)
+const RAISED=Vector3(.21,.94,.13)
+const WRIST=Vector3(.015,0,.061)
+
 func hand():
-	return game.player.elbows[1].to_global(Vector3(0,-0.326,0))
+	var p=game.player
+	if p.bat_hand.visible:return p.bat_hand.global_position
+	return p.fist_socket(action=="jab" and melee.left)
 
 func hold(axis):
-	var x=game.player.global_basis.x.slide(axis)
-	if x.length_squared()<0.01:x=axis.cross(Vector3.UP)
-	x=x.normalized()
-	bat.global_transform=Transform3D(Basis(x,axis,x.cross(axis)),hand()+axis*Bat.GRIP)
+	var p=game.player
+	var arm=p.elbows[1]
+	var wrist=arm.to_global(Vector3(0,-.25,0))
+	# The bat and curled fingers share one transform. Align the wrist to
+	# the end of the forearm, even when the torso leans or rotates.
+	var back=arm.global_basis.y.slide(axis)
+	if action=="swing":
+		var support=p.global_basis.x.cross(axis)
+		back+=support*(1.0-smoothstep(.05,.9,back.length()))
+	if back.length_squared()<.001:back=arm.global_basis.z.slide(axis)
+	var z=back.normalized()
+	var frame=Basis(axis.cross(z),axis,z).orthonormalized()
+	p.bat_hand.global_transform=Transform3D(frame,wrist-frame*WRIST)
+	if bat.get_parent()!=p.bat_hand:bat.reparent(p.bat_hand,false)
+	bat.transform=Transform3D(Basis.IDENTITY,Vector3.UP*Bat.GRIP)
 	bat.visible=true
 
 func animate(dt):
@@ -190,63 +218,59 @@ func animate(dt):
 	if aiming or action!="":
 		p.rotation.y=lerp_angle(p.rotation.y,yaw,1-exp(-dt*28))
 	var base=p.global_basis
-	var shoulder=p.shoulders[1]
-	var elbow=p.elbows[1]
+	var active=0 if action=="jab" and melee.left else 1
+	var guard=1-active
+	var side=1 if active else -1
+	var shoulder=p.shoulders[active]
+	var elbow=p.elbows[active]
+	var raised=aiming or action=="throw"
+	if equipped():
+		shoulder.rotation=Vector3(.34 if raised else -.32,0,.28)
+		elbow.rotation.x=1.12 if raised else .20
 	if action=="":
-		shoulder.rotation=Vector3(0.34 if aiming else -0.14,0,0.28)
-		elbow.rotation.x=1.12 if aiming else 0.42
-		hold((base*(Vector3(0.21,0.94,0.13) if aiming else Vector3(0.18,-0.63,0.75))).normalized())
+		hold((base*(RAISED if raised else CARRY)).normalized())
 		return
 	var load=smoothstep(0,0.25,t)
 	var reach=smoothstep(0.24,0.49,t)
 	var follow=smoothstep(0.49,0.69,t)
 	var blend=smoothstep(0,0.18,t)*(1-smoothstep(0.67,1.0,t))
-	var twist=(-0.51*load+0.92*reach+0.34*follow)*blend
+	var twist=side*(-0.51*load+0.92*reach+0.34*follow)*blend
 	p.torso.rotation.y+=twist
 	p.head.rotation.y-=twist*0.7
-	p.shoulders[0].rotation.x=lerpf(p.shoulders[0].rotation.x,0.24,blend)
-	p.elbows[0].rotation.x=lerpf(p.elbows[0].rotation.x,1.88,blend)
+	p.shoulders[guard].rotation.x=lerpf(p.shoulders[guard].rotation.x,0.24,blend)
+	p.elbows[guard].rotation.x=lerpf(p.elbows[guard].rotation.x,1.88,blend)
 	var elbow_angle=lerpf(1.86,0.17,reach)+0.44*follow
 	var arm_angle=lerpf(-0.33,1.46+attack_pitch,reach)-0.36*follow
 	if action=="throw":
 		arm_angle=lerpf(3.55,1.74,reach)-1.31*follow
 		elbow_angle=lerpf(1.09,0.16,reach)
-	shoulder.rotation=shoulder.rotation.lerp(Vector3(arm_angle,0,0.19),blend)
+	if melee.state==Melee.State.SELF_RECOIL:
+		arm_angle=.36
+		elbow_angle=1.92
+	shoulder.rotation=shoulder.rotation.lerp(Vector3(arm_angle,0,.19*side),blend)
 	elbow.rotation.x=lerpf(elbow.rotation.x,elbow_angle,blend)
 	var fist=hand()
 	var tip=fist
 	if equipped():
-		var axis=Vector3(0.18,-0.63,0.75).normalized()
+		var axis=(RAISED if raised else CARRY).normalized()
 		if action=="swing":
 			var arc=lerpf(-1.61,1.35,smoothstep(0.23,0.69,t))
 			var dir=Vector3(0,0,-1).rotated(Vector3.RIGHT,attack_pitch+0.54-0.98*reach*0.52-0.4*follow).rotated(Vector3.UP,arc)
 			axis=axis.slerp(dir,blend)
 		else:axis=axis.slerp(Vector3(0.15,0.88,0.44).normalized(),blend)
 		hold((base*axis).normalized())
-		tip=bat.position+bat.basis.y*0.31
+		fist=hand()
+		tip=bat.to_global(Vector3.UP*.31)
 		if action=="throw" and t>=0.45:release(true)
-	if t>0.28 and t<0.68 and action!="throw" and not struck:
-		# Sweep the hand and full blade between consecutive animation poses.
-		var steps=maxi(1,ceili(previous_tip.distance_to(tip)/0.065))
-		for j in range(1,steps+1):
-			var u=float(j)/steps
-			var a=previous_hand.lerp(fist,u)
-			var b=previous_tip.lerp(tip,u)
-			for k in (10 if action=="swing" else 1):
-				var point=a.lerp(b,k/9.0)
-				if solid(point):
-					struck=true
-					break
-				var npc=body_at(point,0.099)
-				if npc:
-					var rate=(tip-previous_tip).length()/dt
-					react(npc,-base.z,clampf(rate*0.31,1.6,3.1 if action=="jab" else 5.2))
-					struck=true
-					break
-			if struck:break
-	previous_tip=tip
-	previous_hand=fist
-	if t>=1:action=""
+	if action!="throw":
+		var markers=[fist,fist.lerp(tip,.5),tip] if equipped() else [fist]
+		melee.advance(dt,markers)
+	if t>=1:
+		var next=action
+		action=""
+		if melee.buffered:
+			melee.buffered=false
+			begin(next)
 
 func launch(origin,target):
 	var delta=target-origin
@@ -265,6 +289,8 @@ func show_arc():
 		if solid(p) or body_at(p) or p.y<=floor_y(p):break
 
 func release(thrown):
+	if bat.get_parent()!=self:bat.reparent(self,true)
+	game.player.grip(false)
 	aiming=false
 	slots[selected]=""
 	selected=-1
@@ -281,16 +307,6 @@ func release(thrown):
 		velocity=dir*1.25+game.motion.velocity*0.36
 		spin=Vector3(3,0.7,2.1)
 	recovery=0
-
-func react(npc,dir,power):
-	var r=reactions[npc]
-	r.v=Vector3(dir.x,0,dir.z).normalized()*power
-	r.time=0.61
-	flash=0.19
-	hits+=1
-	if not game.test:
-		impact.pitch_scale=clampf(1.48-power*0.12,0.73,1.35)
-		impact.play()
 
 func simulate_bat(dt):
 	recovery+=dt
@@ -309,7 +325,9 @@ func simulate_bat(dt):
 			if armed:
 				var npc=body_at(q,0.065)
 				if npc:
-					react(npc,velocity,clampf(velocity.length()*0.29,1.5,5))
+					router.route({"attackerId":game.player.get_instance_id(),"targetId":npc.get_instance_id(),
+						"weaponId":"baseball_bat","surfaceType":"FLESH","hitZone":"TORSO",
+						"hitPoint":q,"hitNormal":-velocity.normalized(),"swingDirection":velocity.normalized(),"velocity":velocity.length()})
 					armed=false
 					velocity=velocity*(-0.19)+Vector3.UP*1.6
 					spin*=0.51
@@ -338,21 +356,17 @@ func simulate_bat(dt):
 
 func tick(dt):
 	flash=maxf(0,flash-dt)
-	for npc in targets:
-		var r=reactions[npc]
-		if npc==partner or npc==targets.back():npc.position=r.home
-		r.time=maxf(0,r.time-dt)
-		var candidate=r.offset+r.v*dt
-		if game.clear_at(npc.position+candidate,0.24):r.offset=candidate
-		r.v*=exp(-5.8*dt)
-		if r.time==0:r.offset=r.offset.move_toward(Vector3.ZERO,dt*0.78)
-		npc.position+=r.offset
-		npc.rotation.x=0.34*sin(r.time/0.61*PI)*signf(r.v.dot(npc.basis.z))
+	router.tick(dt)
+	for ai in router.brains.values():
+		if ai.actor.visible:ai.tick(dt)
+	if melee.freeze>0:
+		melee.freeze=maxf(0,melee.freeze-dt)
+		return
 	if airborne:simulate_bat(dt)
 	if game.driving:return
 	trace_aim()
 	if aiming:show_arc()
-	game.player.grip(equipped() or action!="")
+	game.player.grip(equipped() or action!="",equipped())
 	if action!="":clock+=dt
 	animate(dt)
 

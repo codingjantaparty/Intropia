@@ -1,0 +1,132 @@
+{
+  "thump1": {
+    "path": "",
+    "synth": "thump",
+    "hz": 88
+  },
+  "thump2": {
+    "path": "",
+    "synth": "thump",
+    "hz": 105
+  },
+  "stone1": {
+    "path": "",
+    "synth": "stone",
+    "hz": 147
+  },
+  "stone2": {
+    "path": "",
+    "synth": "stone",
+    "hz": 175
+  },
+  "clang1": {
+    "path": "",
+    "synth": "clang",
+    "hz": 740
+  },
+  "clang2": {
+    "path": "",
+    "synth": "clang",
+    "hz": 881
+  },
+  "door1": {
+    "path": "",
+    "synth": "door",
+    "hz": 120
+  },
+  "door2": {
+    "path": "",
+    "synth": "door",
+    "hz": 143
+  },
+  "glass1": {
+    "path": "",
+    "synth": "glass",
+    "hz": 1640
+  },
+  "glass2": {
+    "path": "",
+    "synth": "glass",
+    "hz": 1952
+  },
+  "wood1": {
+    "path": "",
+    "synth": "wood",
+    "hz": 216
+  },
+  "wood2": {
+    "path": "",
+    "synth": "wood",
+    "hz": 257
+  },
+  "solid1": {
+    "path": "",
+    "synth": "solid",
+    "hz": 174
+  },
+  "solid2": {
+    "path": "",
+    "synth": "solid",
+    "hz": 207
+  },
+  "crack1": {
+    "path": "",
+    "synth": "crack",
+    "hz": 515
+  },
+  "crack2": {
+    "path": "",
+    "synth": "crack",
+    "hz": 613
+  },
+  "shout1": {
+    "path": "",
+    "synth": "shout",
+    "hz": 235
+  },
+  "shout2": {
+    "path": "",
+    "synth": "shout",
+    "hz": 280
+  },
+  "grunt1": {
+    "path": "",
+    "synth": "grunt",
+    "hz": 110
+  },
+  "grunt2": {
+    "path": "",
+    "synth": "grunt",
+    "hz": 131
+  },
+  "groan1": {
+    "path": "",
+    "synth": "groan",
+    "hz": 91
+  },
+  "groan2": {
+    "path": "",
+    "synth": "groan",
+    "hz": 108
+  },
+  "ko1": {
+    "path": "",
+    "synth": "ko",
+    "hz": 64
+  },
+  "ko2": {
+    "path": "",
+    "synth": "ko",
+    "hz": 76
+  },
+  "whoosh1": {
+    "path": "",
+    "synth": "whoosh",
+    "hz": 300
+  },
+  "whoosh2": {
+    "path": "",
+    "synth": "whoosh",
+    "hz": 357
+  }
+}

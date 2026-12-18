@@ -2,11 +2,21 @@
 
 A standalone Windows x64 gameplay demo for Gulabpur. Use **Play/Play MCV.cmd** to keep Godot user data and temporary files next to the game on D:. No server, installer, administrator permissions or internet connection required. The executable works directly too, but Windows may use the default user profile for its shader cache.
 
+## Living city
+
+- The mint bar tracks stamina. Sprinting and bat swings drain it. Press E at the chai stand (west of the central road at x -8.49, z 4.9) for Rs 20 to recover stamina and up to 35 HP.
+- Block a driver to hear honks. Taking an occupied vehicle ejects the driver. Smoke means serious engine damage. Get out within four seconds of ignition.
+- Bystanders report crimes within 25 m if they have a clear view. Leave range before the four-second call ends to prevent Heat. Hide from pursuing units for 15 to 30 seconds. X surrenders near an officer at low speed. Staying cornered for 2.5 seconds also leads to arrest.
+- A hospital visit costs Rs 500. Arrest costs Rs 1,000 and removes carried weapons. Cash never falls below zero.
+- Start Play/Combat Debug.cmd and press F8. F4 sets rush hour, F5 late night, F7 brings an available traffic car, F9 brings the chai stand, F10 raises Heat. F6 advances the clock in either build.
+- Tune Game/config/city_sandbox_config.json and Game/config/hindi_barks.json. Optional recordings go under Game/audio/barks with the category, underscore and zero-based index, for example bump_light_0.ogg. Rebuild to include recordings.
+- Run the console editor with --headless --path Game res://sandbox/verification.tscn for city tests. The visual_check.tscn scene in that directory saves a debug frame to Temp/city.png.
+
 ## Clock and health
 
 Each session starts at 17:30. One game minute takes three seconds, so a full day takes 72 minutes. Press **F6** during play to skip one hour. Pause and character inspection freeze time. Streetlights, windows and vehicle lights fade on at dusk and off at dawn.
 
-The heart under the clock shows health out of 100. Hard car crashes cost health. After six seconds without damage you regain five points per second. At zero you return to Station Road with full health.
+The heart under the clock shows health out of 100. Hard car crashes cost health. After six seconds without damage you regain five points per second. At zero you return to the nearest hospital with full health and stamina.
 
 ## Free roam
 
@@ -14,7 +24,7 @@ You start on Station Road with your yellow hatchback. The Gulabpur minimap in th
 
 - WASD moves relative to the camera on foot. Hold Shift to sprint and press Space to jump.
 - Move the mouse to look around. Scroll to change camera distance.
-- E enters your nearby car or gets out when stopped.
+- E enters or exits a nearby vehicle. Exiting at 10 km/h or faster costs health.
 - W accelerates, S brakes then reverses, A/D steer, Space brakes and H honks.
 - R resets your position and car while keeping your current task.
 - F2 switches between high, low and medium graphics. F11 toggles fullscreen. M toggles sound.
@@ -22,7 +32,7 @@ You start on Station Road with your yellow hatchback. The Gulabpur minimap in th
 
 ## Scope
 
-This is an offline, single-player mechanics demo with a roughly 120 m square play area. Buildings are exteriors. Traffic follows simple lanes. Pedestrians are decorative. Collision uses simplified road, stall and vehicle shapes. Suspension is a visual spring on the car body. There is no persistent save, Android export or multiplayer in this build.
+This is an offline, single-player mechanics demo with a roughly 120 m square play area. Buildings are exteriors. Traffic follows simple lanes. Pedestrians patrol and retaliate when struck. Collision uses simplified road, stall and vehicle shapes. Suspension is a visual spring on the car body. There is no persistent save, Android export or multiplayer in this build.
 
 ## Development
 
@@ -48,7 +58,7 @@ In F3, Space cycles through idle, walking, sprinting and a repeating jump. T swi
 
 ## Combat and equipment
 
-On foot, aim using the mouse. The reticle turns teal when it points at a character and flashes gold on contact. The suited practice partner is ahead at spawn. Characters stagger and recover. Attacks do not kill characters.
+On foot, aim using the mouse. The reticle turns teal when it points at a character and flashes gold on contact. The first strike triggers retaliation. NPCs have 120 HP. Punches deal 10 damage and the baseball bat deals 24. Punching a hard surface costs 5 HP.
 
 - Left-click to punch or swing. Fists are always available outside the six slots.
 - Press 1 to equip the bat. Keys 2–6 start empty. Press 0, an empty slot or the equipped slot to return to fists.
@@ -56,9 +66,27 @@ On foot, aim using the mouse. The reticle turns teal when it points at a charact
 - G drops the equipped bat. Walk to the pink radar mark and press F to retrieve the settled bat. R returns you to spawn and recovers a lost bat nearby.
 - On foot only. Pausing, driving and the F3 viewer disable weapon input.
 
-Cricket Bat(Sports) by Rohit Pawar is bundled in the Windows executable with its grip and blade textures. See Play/Bat-credit.txt for attribution. A separate CricketBat.glb beside the executable will override the bundled model if supplied.
+The active weapon is a wooden baseball bat. The previous cricket bat asset and its attribution are retained in the project.
+
+### Melee development
+
+Start Play/Combat Debug.cmd and press F8 for HP, phase, target and surface information. The overlay is disabled in the release build. The verification scene runs the six scenarios and additional collision tests with the same controller as normal gameplay.
+
+From MCV, run the following in PowerShell.
+
+```powershell
+& .\Tools\Godot_v4.5.1-stable_win64_console.exe --headless --path Game res://melee/combat_verification.tscn
+```
+
+Game/melee/combat_config.json controls damage, attack timing, ranges and AI. Game/melee/surface_impact_matrix.json maps surfaces to sounds, particles and marks. Set a path in audio_manifest.json to an imported res:// WAV or OGG and rebuild to replace a generated sound. Missing files use the synth settings. The signal combat.router.crime_committed_event carries the first impact for future listeners. The nine-bone models use a directional fall and a root-relative head zone. NPCs with a set_expression method can receive Mouth_Open and Angry weights. The current models have no facial animation controller.
 
 
 ## Kamraz and street traffic
 
-Press E near the yellow Kamraz to drive it. Two traffic cars share Station Road with the auto-rickshaws. The suited man and office woman drive the cars, and the village elder drives all six autos. The player appears behind the wheel of the playable Kamraz when driving. All five imported characters also appear on foot. See Play/Citizen-credits.txt for attribution. The adapted hatchback mesh uses CC BY-NC-SA 4.0. See Play/Vehicle-credits.txt for both models' credits and licensing. This demo is for noncommercial use. Earlier screenshots and recordings may show previous vehicles. The earlier build is in Previous/v025.
+Press E near any car or auto-rickshaw to take the driver seat. Brake and press E again to get out. Vehicles you leave stay parked until you press R to reset the fleet. Two traffic cars share Station Road with the auto-rickshaws. The suited man and office woman drive the cars, and the village elder drives all six autos. The player appears behind the wheel of the playable Kamraz when driving. All five imported characters also appear on foot. See Play/Citizen-credits.txt for attribution. The adapted hatchback mesh uses CC BY-NC-SA 4.0. See Play/Vehicle-credits.txt for both models' credits and licensing. This demo is for noncommercial use. Earlier screenshots and recordings may show previous vehicles. The earlier build is in Previous/v025.
+
+## Police response
+
+Start Play/Combat Debug.cmd and press F8 then F10 to trigger Heat. The first unit takes a marked sedan when a clear off-camera approach is available. It uses a looping spatial siren and flashing roof bar. The driver gets out to continue on foot at close range or if the road is blocked. Further officers arrive on foot. Use E to enter the patrol sedan. Keep Play/Police-credits.txt with distributed copies of the game.
+
+Pipeline/crowd.py Temp officer and Pipeline/patrol.py convert the original GLBs stored by Sketchfab ID under Temp. The latter uses fast-simplification 0.2.0. The game needs neither a network connection nor a Sketchfab credential.

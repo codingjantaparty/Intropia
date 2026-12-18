@@ -76,3 +76,21 @@ static func load_glb(root,path):
 	root.add_child(holder)
 	return true
 
+
+# Same socket and release convention as the optional cricket bat.
+static func baseball(parent):
+	var root=Node3D.new()
+	parent.add_child(root)
+	var lathe=preload("res://tailor.gd").new()
+	lathe.shape("c1844c",[[-.565,.023,.023],[-.56,.029,.029],[-.55,.029,.029],
+		[-.544,.019,.019],[-.26,.019,.019],[-.13,.024,.024],[.08,.034,.034],
+		[.285,.035,.035],[.303,.032,.032],[.31,.022,.022]],Vector3.ZERO,Vector3.ZERO,1,false,24)
+	lathe.shape("35232a",[[-.544,.021,.021],[-.3,.021,.021]],Vector3.ZERO,Vector3.ZERO,1,false,24)
+	for i in 14:
+		var y=-.54+i*.017
+		lathe.shape("583b33",[[y,.0214,.0214],[y+.002,.0214,.0214]])
+	for y in [.18,.2]:
+		lathe.shape("873435",[[y,.0355,.0355],[y+.011,.0355,.0355]])
+	lathe.attach(root)
+	root.set_meta("baseball",true)
+	return root

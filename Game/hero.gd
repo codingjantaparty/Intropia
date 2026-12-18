@@ -17,6 +17,9 @@ var shoulders=[]
 var elbows=[]
 var fingers=[]
 var knuckles=[]
+var right_arm:MeshInstance3D
+var bat_arm:MeshInstance3D
+var bat_hand:MeshInstance3D
 var breath=0.0
 var pelvis:Node3D
 
@@ -105,7 +108,17 @@ func make_arm(s):
 	sleeve.attach(shoulder)
 	var arm=Hands.new()
 	arm.arm(s)
-	arm.attach(elbow)
+	var normal_arm=arm.attach(elbow)
+	if s==1:
+		right_arm=normal_arm
+		var short_arm=Hands.new()
+		short_arm.arm(s,true)
+		bat_arm=short_arm.attach(elbow)
+		bat_arm.hide()
+		var wrapped=Hands.new()
+		wrapped.wrapped()
+		bat_hand=wrapped.attach(elbow)
+		bat_hand.hide()
 	var hand=Hands.new()
 	hand.hand(s)
 	fingers.append(hand.attach(elbow))
@@ -116,10 +129,13 @@ func make_arm(s):
 	knuckles.append(m.attach(elbow))
 	knuckles.back().hide()
 
-func grip(active):
+func grip(active,holding_bat=false):
+	right_arm.visible=not holding_bat
+	bat_arm.visible=holding_bat
+	bat_hand.visible=holding_bat
 	for i in 2:
 		fingers[i].visible=not active
-		knuckles[i].visible=active
+		knuckles[i].visible=active and not (holding_bat and i==1)
 
 var eyes:Node3D
 
@@ -183,3 +199,6 @@ func pose(m,dt):
 		elbows[i].rotation=Vector3(elbow+0.22*m.tuck,0,-side*0.055)
 
 
+
+func fist_socket(left):
+	return elbows[0 if left else 1].to_global(Vector3(0,-.343,0))
