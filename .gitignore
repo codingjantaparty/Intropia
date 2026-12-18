@@ -1,0 +1,14 @@
+# Godot import/editor cache
+Game/.godot/
+.godot/
+
+# Build outputs, executables, and local runtime data
+Play/MCV-City.exe
+Play/LocalData/
+*.exe
+*.pck
+
+# Local tools, temporary files, and archived builds
+Tools/
+Temp/
+Previous/

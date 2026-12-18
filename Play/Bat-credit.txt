@@ -1,0 +1,8 @@
+Cricket Bat(Sports) by Rohit Pawar
+https://sketchfab.com/rohit8999
+https://sketchfab.com/3d-models/cricket-batsports-d2d8e37424cb433a8f16c7f51ac5765f
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+
+The supplied GLB is imported into Godot with its textures, scaled to 89.5 cm,
+rotated and aligned to the character's grip. The source geometry is unchanged.
