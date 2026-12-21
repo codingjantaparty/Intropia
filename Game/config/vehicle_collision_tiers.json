@@ -1,0 +1,181 @@
+{
+  "maxKmh": 120,
+  "minKmh": 1.5,
+  "frontDot": 0.65,
+  "cooldown": 0.45,
+  "padding": 0.035,
+  "reverseLift": 0.52,
+  "gravity": 9.81,
+  "bounce": 0.36,
+  "slideSeconds": 0.32,
+  "panicKmh": 51,
+  "fleeChance": 0.3,
+  "pauseSeconds": 2.4,
+  "wallKmh": 51,
+  "wallSpeed": 8,
+  "wallDamage": [15, 25],
+  "markLimit": 112,
+  "presets": [
+    20,
+    40,
+    60,
+    80,
+    110
+  ],
+  "tiers": [
+    {
+      "kmh": 0,
+      "jolt": 0.02,
+      "drag": [0, 0],
+      "side": {
+        "reaction": "STUMBLE_BALANCE",
+        "hp": [2, 3],
+        "meters": [0.18, 0.28],
+        "lift": 0,
+        "recovery": 0.55,
+        "drops": [0, 0],
+        "skid": [0, 0],
+        "hitstopMs": 0
+      },
+      "front": {
+        "reaction": "KNOCKDOWN",
+        "hp": [6, 8],
+        "meters": [1, 2],
+        "lift": 0.22,
+        "recovery": 0.85,
+        "drops": [3, 4],
+        "skid": [0, 0],
+        "hitstopMs": 0
+      }
+    },
+    {
+      "kmh": 30,
+      "jolt": 0.04,
+      "drag": [0, 0],
+      "side": {
+        "reaction": "SLIDE",
+        "hp": [12, 18],
+        "meters": [1.5, 2.5],
+        "lift": 0.16,
+        "recovery": 1.2,
+        "drops": [5, 8],
+        "skid": [1.5, 2.5],
+        "hitstopMs": 0,
+        "turns": 0.5
+      },
+      "front": {
+        "reaction": "HOOD_ROLL",
+        "hp": [25, 35],
+        "meters": [3, 5],
+        "lift": 0.92,
+        "recovery": 1.6,
+        "drops": [10, 15],
+        "skid": [2, 4],
+        "hitstopMs": 35,
+        "dent": 0.025,
+        "crack": true
+      }
+    },
+    {
+      "kmh": 51,
+      "jolt": 0.065,
+      "drag": [0, 0],
+      "side": {
+        "reaction": "TUMBLE",
+        "hp": [25, 35],
+        "meters": [3, 5],
+        "lift": 0.95,
+        "recovery": 2,
+        "drops": [9, 13],
+        "skid": [5, 8],
+        "hitstopMs": 20,
+        "mirror": 1,
+        "turns": 1,
+        "crack": true
+      },
+      "front": {
+        "reaction": "HOOD_BOUNCE",
+        "hp": [55, 70],
+        "meters": [6, 10],
+        "lift": 1.55,
+        "recovery": 2,
+        "drops": [15, 20],
+        "skid": [6, 10],
+        "hitstopMs": 50,
+        "dent": 0.09,
+        "glass": 1,
+        "crack": true,
+        "bounces": 1
+      }
+    },
+    {
+      "kmh": 71,
+      "jolt": 0.095,
+      "drag": [0.1, 0.1],
+      "side": {
+        "reaction": "SPIN",
+        "hp": [50, 65],
+        "meters": [6, 9],
+        "lift": 1.45,
+        "recovery": 2.3,
+        "drops": [14, 20],
+        "skid": [8, 12],
+        "hitstopMs": 40,
+        "mirror": 2,
+        "turns": 1.5,
+        "crack": true
+      },
+      "front": {
+        "reaction": "LAUNCH",
+        "hp": [95, 115],
+        "meters": [12, 18],
+        "lift": 2.2,
+        "recovery": 2.5,
+        "drops": [20, 27],
+        "skid": [10, 15],
+        "hitstopMs": 60,
+        "dent": 0.16,
+        "glass": 2,
+        "crack": true,
+        "steam": true,
+        "bounces": 1
+      }
+    },
+    {
+      "kmh": 91,
+      "jolt": 0.13,
+      "drag": [0.15, 0.2],
+      "side": {
+        "reaction": "TUMBLE",
+        "hp": [85, 105],
+        "meters": [10, 14],
+        "lift": 1.8,
+        "recovery": 2.5,
+        "drops": [18, 25],
+        "skid": [12, 17],
+        "hitstopMs": 55,
+        "mirror": 2,
+        "turns": 2,
+        "crack": true,
+        "dent": 0.13
+      },
+      "front": {
+        "reaction": "CARTWHEEL",
+        "hp": [125, 150],
+        "meters": [18, 28],
+        "lift": 2.65,
+        "recovery": 2.5,
+        "drops": [24, 32],
+        "skid": [14, 20],
+        "hitstopMs": 75,
+        "dent": 0.24,
+        "glass": 3,
+        "crack": true,
+        "steam": true,
+        "lightsOut": true,
+        "bounces": 2,
+        "turns": 1
+      }
+    }
+  ]
+}

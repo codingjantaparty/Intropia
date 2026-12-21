@@ -58,11 +58,24 @@ func _draw():
 		if target:text(38,358,"NPC %d HP  /  %d hits  /  %s" % [target.health.hp,target.health.meleeHitsTaken,target.state],14)
 		var pop=g.city.population
 		var cfg=g.city.cfg
-		panel(24,384,381,114)
+		panel(24,384,381,142)
+		var stream=g.district
+		text(38,508,"Detail %dm   Cells %d / %d   Released %d"%[stream.radius,stream.live.size(),stream.index.size(),stream.evictions],14,MINT)
 		text(38,407,"Peds %d   Cars %d   Ring %d-%dm   Reused %d"%[pop.ped_count,pop.car_count,cfg.minSpawnRadius,cfg.maxSpawnRadius,pop.recycled],14,MINT)
 		text(38,431,"Witness %dm   Report %.1fs   Heat %d"%[cfg.witnessRange,g.city.heat.left,g.city.heat.level],14)
 		text(38,455,"F4 Rush    F5 Night    F7 Traffic",14)
 		text(38,479,"F9 Chai    F10 Heat +1    F8 Close",14,GOLD)
+		var impacts=g.city.impacts
+		var hit=impacts.last
+		var x=w-396
+		var y=260
+		panel(x,y,366,124)
+		var v=impacts.test_vehicle if impacts.test_vehicle else hit.get("vehicle",g.car)
+		if g.driving:v=g.car
+		text(x+12,y+23,"VEHICLE  %3.0f km/h    %s"%[g.city.vehicle_velocity(v).length()*3.6,"MANUAL" if g.driving else ("AUTO BRAKE" if impacts.stops.has(v) else "AI / IDLE")],15,MINT)
+		text(x+12,y+49,"Last  %3.1f km/h    %s    Tier %d"%[hit.get("kmh",0),hit.get("zone","-"),hit.get("tier",0)],14)
+		text(x+12,y+75,"HP lost %d   Wall +%d   Brake %s"%[hit.get("loss",0),hit.get("wall_damage",0),"YES" if hit.get("auto_brake",false) else "NO"],14)
+		text(x+12,y+103,"[  ]  %d km/h    F12  Launch test car"%impacts.cfg.presets[impacts.preset],14,GOLD)
 	var heat=g.city.heat
 	if heat.level>0:
 		panel(w-268,166,238,42)
@@ -90,13 +103,23 @@ func _draw():
 	radar(g)
 	if not g.driving:weapons(g.combat,w,h)
 	if g.driving:
-		panel(w-220,h-174,190,114)
+		var condition=g.city.damage[g.car]
+		panel(w-220,h-199,190,139)
+		text(w-201,h-177,"Vehicle HP   %d / %d"%[ceili(condition.hp),condition.max_hp],14,MINT if condition.tier<2 else GOLD)
 		text(w-201,h-150,("PATROL" if g.car==g.city.population.patrol else ("K A M R A Z" if g.chassis else "AUTO-RICKSHAW")),13,MINT)
 		text(w-202,h-97,"%03d" % abs(g.speed*3.6),44,WHITE,true)
 		text(w-91,h-98,"KM/H",14,GOLD)
 		draw_rect(Rect2(w-201,h-83,151,6),Color("584051"))
-		draw_rect(Rect2(w-201,h-83,151*abs(g.speed)/24,6),GOLD)
-		if g.city.damage[g.car].tier==4:text(w/2-122,h-188,"E   BAIL OUT    %.1fs"%g.city.damage[g.car].fire,22,GOLD,true)
+		draw_rect(Rect2(w-201,h-83,151*abs(g.speed)/g.city.impacts.top_speed(),6),GOLD)
+		if condition.active_damage:
+			var lowest=condition.zone_hp.min()
+			var zone=["Front","Rear","Left","Right"][condition.zone_hp.find(lowest)]
+			panel(w-220,h-232,190,31)
+			text(w-201,h-211,"%s %d   Engine %d"%[zone,ceili(lowest),ceili(condition.engine_hp)],14,GOLD)
+		if condition.fire_countdown>0:text(w/2-135,h-188,"E   Exit before fire   %.1fs"%condition.fire_countdown,20,GOLD,true)
+		elif condition.stall_seconds>0:text(w/2-118,h-188,"Restarting   %.1fs"%condition.stall_seconds,20,GOLD,true)
+		elif condition.stalled or condition.engine_dead:text(w/2-138,h-188,"Engine disabled    E   Exit",20,GOLD,true)
+		elif condition.fire>0:text(w/2-122,h-188,"E   BAIL OUT    %.1fs"%g.city.damage[g.car].fire,22,GOLD,true)
 	var entry="Vehicle"
 	if not g.driving:
 		var nearby=g.nearest_vehicle()

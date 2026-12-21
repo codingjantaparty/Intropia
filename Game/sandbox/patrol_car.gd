@@ -1,7 +1,7 @@
 extends Node3D
 
 const Kit=preload("res://kit.gd")
-const Model=preload("res://vehicles/patrol.glb")
+const MODEL="res://vehicles/patrol.glb"
 var bus
 var g
 var officer
@@ -20,7 +20,28 @@ func setup(city):
 	bus=city
 	g=city.g
 	g.add_child(self)
-	var body=Model.instantiate()
+	hide()
+	add_child(speaker)
+
+var warming=false
+
+func prefetch():
+	if seat or warming:return
+	warming=true
+	for path in [MODEL,"res://crowd/officer.glb"]:ResourceLoader.load_threaded_request(path)
+
+func finish_prefetch():
+	if not warming:return
+	if ResourceLoader.load_threaded_get_status(MODEL)==ResourceLoader.THREAD_LOAD_IN_PROGRESS:return
+	if ResourceLoader.load_threaded_get_status("res://crowd/officer.glb")==ResourceLoader.THREAD_LOAD_IN_PROGRESS:return
+	ensure_loaded()
+
+func ensure_loaded():
+	if seat:return
+	var model=ResourceLoader.load_threaded_get(MODEL) if warming else load(MODEL)
+	var _uniform=ResourceLoader.load_threaded_get("res://crowd/officer.glb") if warming else null
+	warming=false
+	var body=model.instantiate()
 	body.name="Body"
 	add_child(body)
 	seat=g.Actors.driver(self,g.Actors.OFFICER)
@@ -32,10 +53,13 @@ func setup(city):
 	for i in 4:k.put(0,1.58+i*.019,.256,.21,.008,.01,"151820")
 	for side in [-1,1]:
 		k.put(.39*side,1.50,.15,.095,.09,.15,"191d27")
-		k.put(.868*side,.78,.21,.023,.095,1.82,"162d55")
-		k.put(.869*side,.708,.21,.023,.033,1.82,"ca2335")
-		k.sign_at(.887*side,.583,-.18,"POLICE",.148,"17325a",side*PI/2)
-		k.sign_at(.885*side,.587,.73,"112",.128,"b02130",side*PI/2)
+		var stripe=Kit.new(body)
+		stripe.node.name="LeftStripe" if side<0 else "RightStripe"
+		stripe.put(.868*side,.78,.21,.023,.095,1.82,"162d55")
+		stripe.put(.869*side,.708,.21,.023,.033,1.82,"ca2335")
+		stripe.sign_at(.887*side,.583,-.18,"POLICE",.148,"17325a",side*PI/2)
+		stripe.sign_at(.885*side,.587,.73,"112",.128,"b02130",side*PI/2)
+		stripe.finish()
 		lens(body,side)
 		for front in [true,false]:
 			var rim=Kit.new(self)
@@ -52,12 +76,14 @@ func setup(city):
 			wheels.append(wheel)
 		g.cycle.beam(body,Vector3(.60*side,.71,-1.93),19,24,.055*side)
 	for side in [-1,1]:
+		var trim=Kit.new(body)
+		trim.node.name="RearTrim" if side>0 else "FrontTrim"
 		var a=0 if side==1 else PI
 		var y=.84 if side==1 else .52
-		k.put(0,y,side*1.99,.54,.163,.063,"192743")
-		k.sign_at(0,y,side*2.026,"POLICE",.107,"ffffff",a)
+		trim.put(0,y,side*1.99,.54,.163,.063,"192743")
+		trim.sign_at(0,y,side*2.026,"POLICE",.107,"ffffff",a)
+		trim.finish()
 	k.finish()
-	add_child(speaker)
 	speaker.position.y=1.62
 	speaker.unit_size=8
 	speaker.volume_db=-9
@@ -65,7 +91,7 @@ func setup(city):
 	speaker.stream=siren()
 	g.fleet.append(self)
 	g.combat.world.vehicles([self])
-	bus.damage[self]=preload("res://sandbox/vehicle_damage_system.gd").new(bus,self)
+	bus.damage[self]=preload("res://sandbox/vehicle_damage_system.gd").new(bus,self,"patrol")
 	hide()
 
 func lens(body,side):
@@ -102,15 +128,17 @@ func siren():
 	return clip
 
 func flash():
+	if not seat:return
 	for i in 2:
 		var on=active and int(clock*8)%2==i
 		lamps[i].light_energy=3.2 if on else 0
 		lamps[i].get_child(0).material_override.emission_energy_multiplier=2.4 if on else .04
 
 func dispatch(unit):
+	ensure_loaded()
 	if g.driving and g.car==self:return
 	if not g.driving and g.car==self:g.select_vehicle(g.fleet[0])
-	var road=g.pos
+	var road=bus.heat.last_seen
 	var x=roundf(road.x/52)*52
 	var z=roundf(road.z/52)*52
 	var along_z=absf(road.x-x)<absf(road.z-z)
@@ -154,6 +182,7 @@ func dispatch(unit):
 func dismount():
 	if not occupied:return
 	occupied=false
+	bus.impacts.stops.erase(self)
 	seat.hide()
 	speed=0
 	var door=position+basis.x*1.55
@@ -176,18 +205,23 @@ func tick(dt):
 	if not active:return
 	clock+=dt
 	flash()
-	if bus.damage[self].hp<=0:
+	var damage=bus.damage[self]
+	if damage.hp<=0 or damage.engine_dead:
 		dismount()
 		silence()
 	if not occupied:return
+	if bus.impacts.braking(self,self,dt):return
+	if not damage.drive_enabled():
+		speed=0
+		return
 	if corner!=null and position.distance_to(corner)<1:
 		corner=null
 		rotation.y=atan2(-approach.x,-approach.z)
-	var gap=to_local(g.pos if corner==null else corner)
+	var gap=to_local(bus.heat.last_seen if corner==null else corner)
 	if corner==null and (-gap.z<6 or absf(gap.x)>12):
 		dismount()
 		return
-	speed=move_toward(speed,clampf(-gap.z,5,16),dt*7)
+	speed=move_toward(speed,minf(clampf(-gap.z,5,16),bus.impacts.top_speed()*damage.speed_factor),dt*7)
 	var next=position-basis.z*speed*dt
 	for v in g.fleet:
 		if v==self or not v.visible:continue
@@ -195,11 +229,20 @@ func tick(dt):
 		if absf(offset.x)<2.1 and offset.z<0 and offset.z> -5.2:
 			dismount()
 			return
-	if not g.clear_at(next-basis.z*2,1):
+	var hit=g.vehicle_contact(self,next,rotation.y,true)
+	if hit:
+		bus.crash(self,-basis.z*speed,hit)
 		dismount()
 		return
+	var before=transform
 	position=next
+	bus.impacts.sweep(self,before,dt)
 	for wheel in wheels:wheel.rotate_x(-speed*dt/.30)
 	officer.position=position
 	bus.dodge(self,speed)
 
+
+func _exit_tree():
+	if warming:
+		for path in [MODEL,"res://crowd/officer.glb"]:ResourceLoader.load_threaded_get(path)
+		warming=false

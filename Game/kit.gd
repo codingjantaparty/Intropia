@@ -61,6 +61,9 @@ func sign_at(x,y,z,text,height,color="fff1bd",angle=0.0):
 	return l
 
 func finish():
+	if node.get_parent().has_method('bake_batch'):
+		node.get_parent().bake_batch(self)
+		return node
 	for key in batches:
 		var items=batches[key]
 		var m=MultiMesh.new()

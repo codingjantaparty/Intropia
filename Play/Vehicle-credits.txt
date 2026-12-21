@@ -1,14 +1,12 @@
 MCV City | Vehicle credits
 
 Kamraz
-Adapted from "2020 Mazda 3 Hatchback" by OUTPISTON
-https://sketchfab.com/outpiston
-https://sketchfab.com/3d-models/2020-mazda-3-hatchback-0a12dda232354cf6bcf5854451842502
-Original and adapted vehicle asset licensed under Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International.
-https://creativecommons.org/licenses/by-nc-sa/4.0/
-Changes include removal of badges and lettering, revised materials and paint,
-mesh grouping, scale and orientation, right-hand-drive interior, movable wheels, Kamraz lettering and local plates.
-Noncommercial use only under this license. Share adaptations of this asset under the same license.
+Adapted by MCV from RahulD's vehicle model (https://sketchfab.com/rahuld)
+Source https://skfb.ly/oGq76
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Changes include removal of badges, lettering and original texture maps,
+custom paint, wheels, trim, plates and lighting, rescaling and animated parts.
 
 Autorikshaw - Indian Tuk Tuk by bhagathartworks
 https://sketchfab.com/bhagathartworks

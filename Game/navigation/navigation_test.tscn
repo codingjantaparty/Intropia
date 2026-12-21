@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3]
+[ext_resource type="Script" path="res://navigation/navigation_test.gd" id="1"]
+[ext_resource type="NavigationMesh" path="res://navigation/walkways.res" id="2"]
+[node name="NavigationTest" type="Node3D"]
+script = ExtResource("1")
+[node name="Walkways" type="NavigationRegion3D" parent="."]
+navigation_mesh = ExtResource("2")
+

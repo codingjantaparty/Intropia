@@ -34,13 +34,13 @@ func _init(city,entry):
 	node=k.finish()
 	node.position=Vector3(entry[1],0,entry[2])
 	node.position.y=bus.g.combat.floor_y(node.position)
-	bus.g.combat.world.box(Vector3.UP*height*.5,Vector3(1.6 if kind=="barricade" else .5,height,.5),"WOOD_SOLID" if kind=="crate" else "GENERIC_SOLID",node)
+	bus.g.combat.world.box(Vector3.UP*height*.5,Vector3(1.6 if kind=="barricade" else .5,height,.5),"WOOD_SOLID" if kind=="crate" else ("METAL" if kind=="pole" else "GENERIC_SOLID"),node)
 
-func strike(velocity):
+func strike(velocity,by_vehicle=false):
 	if not node.visible or velocity.length()<bus.cfg.breakImpulse:return
 	node.hide()
 	var fx=bus.g.combat.router.fx
-	fx.sound(["wood1","wood2"] if kind=="crate" else ["solid1","clang1"],node.position,velocity.length())
+	if not by_vehicle:fx.sound(["wood1","wood2"] if kind=="crate" else ["solid1","clang1"],node.position,velocity.length())
 	fx.burst("paint_chips",node.position+Vector3.UP*.5,velocity.normalized())
 	body=RigidBody3D.new()
 	bus.g.add_child(body)

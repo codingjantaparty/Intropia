@@ -155,16 +155,17 @@ func floor_y(p):
 	var curb=minf(26-absf(absf(p.x)-26),26-absf(absf(p.z)-26))
 	return 0.155 if curb>7.18 else 0.0
 
-func solid(p):
+func solid(p,vehicles=game.fleet):
 	if not game.clear_at(p,0.04):return true
-	for r in game.fleet:
+	for r in vehicles:
+		if not r.visible:continue
 		var half=game.Actors.size_of(r)
 		var local=r.to_local(p)
 		if local.y<(1.46 if half.y>2 else 1.82) and absf(local.x)<half.x and absf(local.z)<half.y:return true
 	return false
 
-func body_at(p,margin=0.0):
-	for npc in targets:
+func body_at(p,margin=0.0,actors=targets):
+	for npc in actors:
 		if not world.hurtboxes.has(npc.get_instance_id()):continue
 		var d=p-npc.position
 		d.y-=clampf(d.y,0.29,1.57)
@@ -176,10 +177,24 @@ func trace_aim():
 	var direction=-game.cam.global_basis.z
 	var start=game.cam.global_position
 	var near=maxf(0.0,(game.player.position+Vector3.UP*1.32-start).dot(direction))
+	# Reject off-ray objects once rather than per sample. The bounding circles
+	# enclose the full horizontal footprints, including rotated vehicles.
+	var vehicles=[]
+	var actors=[]
+	var origin=Vector2(start.x,start.z)
+	var end=origin+Vector2(direction.x,direction.z)*(near+30)
+	for v in game.fleet:
+		if not v.visible:continue
+		var center=Vector2(v.position.x,v.position.z)
+		if Geometry2D.get_closest_point_to_segment(center,origin,end).distance_squared_to(center)<=game.Actors.size_of(v).length_squared():vehicles.append(v)
+	for n in targets:
+		if not n.visible:continue
+		var center=Vector2(n.position.x,n.position.z)
+		if Geometry2D.get_closest_point_to_segment(center,origin,end).distance_squared_to(center)<.11:actors.append(n)
 	for i in 226:
 		aim_point=start+direction*(near+0.13*i)
-		if aim_point.y<=floor_y(aim_point)+0.035 or solid(aim_point):break
-		aim_actor=body_at(aim_point)
+		if aim_point.y<=floor_y(aim_point)+0.035 or solid(aim_point,vehicles):break
+		aim_actor=body_at(aim_point,0,actors)
 		if aim_actor:break
 	aim_point.y=maxf(floor_y(aim_point)+0.045,aim_point.y)
 
@@ -358,12 +373,12 @@ func tick(dt):
 	flash=maxf(0,flash-dt)
 	router.tick(dt)
 	for ai in router.brains.values():
-		if ai.actor.visible:ai.tick(dt)
+		if ai.actor.visible and not game.city.impacts.reactions.active.has(ai.actor):ai.tick(dt)
 	if melee.freeze>0:
 		melee.freeze=maxf(0,melee.freeze-dt)
 		return
 	if airborne:simulate_bat(dt)
-	if game.driving:return
+	if game.driving or game.city.body.down:return
 	trace_aim()
 	if aiming:show_arc()
 	game.player.grip(equipped() or action!="",equipped())

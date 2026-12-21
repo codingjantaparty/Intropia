@@ -29,21 +29,6 @@ func setup(host):
 	pool_material.blend_mode=BaseMaterial3D.BLEND_MODE_ADD
 	pool_material.albedo_texture=glow_texture
 	pool_material.albedo_color=Color("ffc26e")
-	for at in lamps:
-		var light=SpotLight3D.new()
-		game.add_child(light)
-		light.position=at
-		light.rotation.x=-PI/2
-		light.spot_range=12.3
-		light.spot_angle=55
-		light.spot_attenuation=0.62
-		light.light_color=Color("ffce84")
-		light.distance_fade_enabled=true
-		light.distance_fade_begin=18
-		light.distance_fade_length=9
-		fixtures.append(light)
-		glow(game,at,"ffcc76",2.65)
-		road_pool(game,at.x,at.z,15,15)
 	for key in ["lamp","window","light"]:
 		var mat=Kit.meshes[key].material
 		mat.emission_enabled=true
@@ -169,11 +154,11 @@ func car_lights(vehicle):
 			chassis.set_surface_override_material(i,copy)
 			car_lenses.append(copy)
 	for s in [-1,1]:
-		var lens=Vector3(0.676*s,0.672,-1.99)
+		var lens=Vector3(.746*s,.86,-1.84)
 		beam(chassis,lens,19,24,0.055*s)
 		road_pool(vehicle,s*1.14,-7,6,14)
 		glow(chassis,lens,"fff4cc",1.18)
-		glow(chassis,Vector3(s*0.65,0.916,2.116),"ff2511",1.05)
+		glow(chassis,Vector3(s*.675,1.19,1.96),"ff2511",1.05)
 
 func density():
 	var config=game.city.cfg
@@ -181,3 +166,29 @@ func density():
 		if hours>=window[0] and hours<window[1]:return config.density[2]
 	if hours>=config.night[0] or hours<config.night[1]:return config.density[0]
 	return config.density[1]
+
+func add_lamp(parent,at):
+	var light=SpotLight3D.new()
+	parent.add_child(light)
+	light.position=at
+	light.rotation.x=-PI/2
+	light.spot_range=12.3
+	light.spot_angle=55
+	light.spot_attenuation=0.62
+	light.light_color=Color("ffce84")
+	light.distance_fade_enabled=true
+	light.distance_fade_begin=18
+	light.distance_fade_length=9
+	fixtures.append(light)
+	glow(parent,at,"ffcc76",2.65)
+	road_pool(parent,at.x,at.z,15,15)
+	light.visible=light_level>.001
+	light.light_energy=light_level*3.6
+	glows.back().visible=light.visible
+	glows.back().modulate.a=light_level
+
+func release_lamps(parent):
+	for child in parent.get_children():
+		if child.has_meta("support"):release_lamps(child)
+		elif child is SpotLight3D:fixtures.erase(child)
+		elif child is Sprite3D:glows.erase(child)

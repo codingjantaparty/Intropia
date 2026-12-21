@@ -150,4 +150,7 @@ for k,name in enumerate(['suit','office','boy','girl','elder','officer']):
   out['meshes'][0]['primitives'].append(dict(attributes=attr,indices=add(tri.ravel(),'SCALAR',5125),material=mats[mid]))
  save(name)
  print(name,round(piv[1][1],3),len(buf),sum(out['accessors'][p['indices']]['count']//3 for p in out['meshes'][0]['primitives']))
+if Path("Game/crowd/old_woman.glb").exists():
+ read(Path("Game/crowd/old_woman.glb"))
+ credits.append('\n'.join(g['asset']['extras'][i] for i in ('title','author','source','license'))+'\nAdapted for MCV with mesh cleanup, new colours, rig and poses.')
 if sys.argv[-1]!='officer':Path('Play/Citizen-credits.txt').write_text('Gulabpur pedestrians and drivers. Adapted meshes, rigs, materials and poses.\n\n'+'\n\n'.join(credits),encoding='utf8')

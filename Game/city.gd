@@ -37,12 +37,9 @@ func build(parent):
 					var px=x+8.1*s
 					for j in [-14,14]:
 						world.box(k.frame*Vector3(px,3.65,z+j),Vector3(.19,7.3,.19),"METAL")
-						k.put(px,3.65,z+j,0.19,7.3,0.19,"655458")
-						k.put(px,6.7,z+j,1.65,0.14,0.12,DARK)
-						k.bar(Vector3(px,5,z+j),Vector3(px-s*1.75,5.97,z+j),0.085,DARK)
-						k.put(px-s*1.8,6.04,z+j,0.87,0.11,0.43,DARK)
-						k.put(px-s*1.8,5.95,z+j,0.79,0.09,0.35,"eee7d7","lamp")
-						parent.cycle.lamps.append(k.frame*Vector3(px-s*1.8,5.88,z+j))
+						var light=k.frame*Vector3(px-s*1.8,5.88,z+j)
+						world.boxes.back().support=light
+						parent.cycle.lamps.append(light)
 					for line in 3:
 						var last=Vector3(px+line*0.53-0.51,6.79,z-14)
 						for j in range(1,11):

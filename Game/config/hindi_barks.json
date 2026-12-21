@@ -1,4 +1,8 @@
 {
+  "collision_light": ["Arre bhai, dekh ke!", "Sambhal ke chalo!"],
+  "collision_anger": ["Abey, saamne kyun aa gaya?!", "Dekh kar chalo yaar!"],
+  "collision_panic": ["Arre baap re! Ye kya hua!", "Koi madad karo!"],
+  "collision_pain": ["Aah! Bachao!", "Arre, lag gayi!"],
   "bump_light": [
 	"Abey andha hai kya?",
 	"Dekh ke chal bhai!",

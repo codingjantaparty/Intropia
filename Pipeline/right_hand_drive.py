@@ -1,5 +1,6 @@
 from pathlib import Path
 import numpy as np, json, struct
+# Legacy model only. The new Kamraz already includes right-hand drive.
 # Reflect the cabin only. Keep exterior lettering, lights and wheels intact.
 path=Path('Previous/v031/kamraz.glb')
 raw=bytearray(path.read_bytes())
@@ -18,4 +19,4 @@ for primitive in doc['meshes'][0]['primitives']:
 text=json.dumps(doc,separators=(',',':')).encode()
 text+=b' '*(-len(text)%4)
 blob=raw[20+length:]
-Path('Game/vehicles/kamraz.glb').write_bytes(struct.pack('<4sIII4s',b'glTF',2,len(text)+len(blob)+20,len(text),b'JSON')+text+blob)
+Path('Previous/v031/kamraz-rhd-preview.glb').write_bytes(struct.pack('<4sIII4s',b'glTF',2,len(text)+len(blob)+20,len(text),b'JSON')+text+blob)

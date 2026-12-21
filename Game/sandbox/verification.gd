@@ -6,7 +6,7 @@ func _ready():
 
 func checks():
 	var n=people[0]
-	assert(city.barks.lines.size()==9 and city.cfg.damageTiers==[70.0,40.0,15.0,0.0])
+	assert(city.barks.lines.has("collision_light") and city.barks.lines.has("witness_call") and city.cfg.damageTiers==[70.0,40.0,15.0,0.0])
 	city.barks.say(n,"bump_light")
 	assert(city.barks.active[n].label.text in city.barks.lines.bump_light)
 	city.tick(3)
@@ -59,13 +59,13 @@ func checks():
 	assert(driving and car==v and city.hijack.drivers[v].visible)
 	toggle_vehicle()
 	var d=city.damage[v]
-	d.hit(30,v.to_global(Vector3(.9,.4,-2)),true)
+	d.hit(d.max_hp*.30,v.to_global(Vector3(.9,.4,-2)),true)
 	assert(d.tier==1 and d.tire!=0 and d.glass)
-	d.hit(30,v.position)
+	d.hit(d.max_hp*.30,v.position)
 	assert(d.smoke.emitting)
-	d.hit(25,v.position)
+	d.hit(d.max_hp*.25,v.position)
 	assert(d.tier==3)
-	d.hit(15,v.position)
+	d.hit(d.max_hp*.15,v.position)
 	traffic[7].position=v.position+Vector3.RIGHT*6
 	d.tick(3.99)
 	assert(d.flame.emitting and not d.wreck)

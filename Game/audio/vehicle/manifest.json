@@ -1,0 +1,23 @@
+{
+  "body": [
+    "FGHTImpt_PunchHarder_OS_01.wav",
+    "FGHTImpt_PunchHarder_OS_02.wav"
+  ],
+  "landing": [
+    "OBJBag_CanvasCaseDrop_OS_01.wav"
+  ],
+  "glass": [
+    "GLASBrk_GlassBottleBreak_OS_01.wav"
+  ],
+  "crack": [
+    "GOREBone_BonesBreaking_OS_01.wav",
+    "GOREBone_BonesBreaking_OS_02.wav"
+  ],
+  "metal": [
+    "METLImpt_MetalHitSurface_OS_02.wav"
+  ],
+  "skid": [
+    "skid1.wav",
+    "skid2.wav"
+  ]
+}

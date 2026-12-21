@@ -34,9 +34,11 @@ func eject(v,rage=false,fire=false):
 		bus.add_ped(n)
 	var actor=drivers[v]
 	var p=bus.pedestrians[actor]
+	bus.impacts.forget(actor)
 	actor.show()
 	p.ai.home=Transform3D(Basis.IDENTITY,door)
 	p.ai.reset()
+	p.reset()
 	p.personality=bus.traffic[v].personality
 	if rage:
 		p.change("RETALIATE_COMBAT",0,"traffic_road_rage")
@@ -57,10 +59,13 @@ func tick(dt):
 		chase[v]-=dt
 		if p.ai.busy() or not g.driving or g.car!=v or absf(g.speed)>bus.cfg.hardBump:
 			chase.erase(v)
-		elif chase[v]<=0:
+		elif chase[v]<=0 and absf(v.to_local(p.actor.position).x)<g.Actors.size_of(v).x+1 and absf(v.to_local(p.actor.position).z)<1.5:
 			g.toggle_vehicle()
 			if not g.driving:p.change("RETALIATE_COMBAT")
 			chase.erase(v)
+		elif chase[v]<=-bus.cfg.rageDelay:
+			chase.erase(v)
+			p.change("WALK")
 		else:
 			var side=v.basis.x*signf(v.to_local(p.actor.position).x)
 			p.step(v.position+side*(g.Actors.size_of(v).x+.32)-p.actor.position,bus.cfg.flightSpeed,dt)

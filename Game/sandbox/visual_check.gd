@@ -9,7 +9,7 @@ func _ready():
 	city.population.tick(.1)
 	city.heat.report({"point":pos,"type":"ASSAULT"})
 	car.position.x+=1.3
-	city.damage[car].hit(100,car.position)
+	city.damage[car].hit(city.damage[car].max_hp,car.position)
 	for frame in 60:
 		city.damage[car].tick(.016)
 		city.heat.tick(.016)

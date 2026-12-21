@@ -3,19 +3,24 @@ class_name WorldEventBus
 signal PlayerBumpedNpc(data)
 signal WeaponBrandished(data)
 signal FightStarted(data)
+signal VehicleStruckCharacter(vehicle,victim,speed_kmh,zone,tier,damage,is_lethal)
 signal VehicleBlocked(data)
+var impacts=preload("res://sandbox/vehicle_impact_sensor.gd").new()
 signal VehicleHijacked(data)
 signal LoudChaosEvent(data)
 signal CrimeCommittedEvent(data)
 signal WitnessReportedCrime(data)
 signal PlayerWasted(data)
 signal PlayerBusted(data)
+var solid_config=JSON.parse_string(FileAccess.get_file_as_string("res://config/solid_collision.json"))
 var cfg=JSON.parse_string(FileAccess.get_file_as_string("res://config/city_sandbox_config.json"))
 var barks=preload("res://sandbox/barks.gd").new()
 var g
 
 func setup(game):
 	g=game
+	add_child(impacts)
+	impacts.setup(self)
 	hijack.setup(self)
 	setup_props()
 	for v in g.fleet:damage[v]=preload("res://sandbox/vehicle_damage_system.gd").new(self,v)
@@ -35,6 +40,8 @@ func setup(game):
 	g.combat.router.crime_committed_event.connect(assault)
 
 func reset():
+	impacts.reset()
+	g.district.repair_supports()
 	contact_speed=0
 	barks.tick(INF)
 	hijack.reset()
@@ -47,16 +54,12 @@ func reset():
 		prop.node.show()
 	for d in damage.values():d.reset()
 	for t in traffic.values():
-		t.lane=t.v.get_meta("lane")
-		t.speed=cfg.trafficSpeed
-		t.blocked=0
-		t.offset=0
-		t.panic=0
-		t.state="CRUISE"
+		t.reset_lane(t.v.get_meta("lane"))
 	for p in pedestrians.values():
-		p.change("WALK")
-		p.touching=false
-		p.stare=0
+		p.reset()
+
+func district_range_squared():
+	return g.district.radius*g.district.radius
 
 func tick(dt):
 	barks.tick(dt)
@@ -68,8 +71,12 @@ func tick(dt):
 	for prop in props:
 		prop.tick(dt)
 		if not g.driving and prop.node.position.distance_to(g.pos)<.78:prop.strike(g.motion.velocity)
-	for d in damage.values():d.tick(dt)
-	for p in pedestrians.values():p.tick(dt)
+	var range_sq=district_range_squared()
+	for d in damage.values():
+		if d.active_damage or d.tier>0 or d.v.position.distance_squared_to(g.pos)<=range_sq:d.tick(dt)
+	for p in pedestrians.values():
+		if p.actor.visible and (p.state!="WALK" or p.actor.position.distance_squared_to(g.pos)<=range_sq):p.tick(dt)
+		elif p.ai.navigator and p.ai.navigator.walking:p.ai.suspend()
 	contact_speed=0
 	if g.driving:dodge(g.car,g.speed)
 
@@ -119,7 +126,13 @@ func add_ped(n):
 	pedestrians[n]=preload("res://sandbox/pedestrian_brain.gd").new(self,n)
 
 func chaos(data):
+	if data.get("type")=="VEHICLE_IMPACT":
+		for p in pedestrians.values():
+			if not p.actor.visible or p.ai.busy() or p.state in ["WITNESS_REPORT","FLEE"]:continue
+			var away=(p.actor.position-data.point).slide(Vector3.UP)
+			if away.length_squared()<cfg.threatRadius*cfg.threatRadius:p.flee(away)
 	for v in traffic:
+		if v==data.get("source") or impacts.stops.has(v):continue
 		if v.position.distance_to(data.point)<cfg.panicRadius and not g.parked.has(v):
 			traffic[v].panic=cfg.panicSeconds
 			traffic[v].state="PANIC_DRIVE"
@@ -132,16 +145,33 @@ func impact(event):
 	if v in damage and event.weaponId=="baseball_bat":
 		damage[v].hit(cfg.batDamage,event.hitPoint,true,event.surfaceType=="CAR_GLASS")
 
-func crash(speed):
-	var v=g.car
-	var size=g.Actors.size_of(v)
-	var point=v.position-v.basis.z*size.y*signf(g.speed)+v.basis.x*size.x+Vector3.UP*.35
-	if speed>cfg.hardBump:damage[v].hit(speed*cfg.crashScale,point,speed>=cfg.heavyImpact)
-	if speed>=cfg.heavyImpact:
-		LoudChaosEvent.emit({"point":point})
-		for other in g.fleet:
-			if other!=v and other.position.distance_to(point)<g.Actors.size_of(other).y+1:
-				damage[other].hit(speed*cfg.crashScale,point,true)
+func vehicle_velocity(v):
+	if g.driving and v==g.car:return -v.basis.z*g.speed
+	if damage[v].coast!=Vector3.ZERO:return damage[v].coast
+	if v==population.patrol and v.occupied:return -v.basis.z*v.speed
+	if traffic.has(v) and not g.parked.has(v):return -v.basis.z*traffic[v].speed
+	return Vector3.ZERO
+
+func crash(vehicle,velocity,contact):
+	var other=contact.other
+	if not other:
+		return damage[vehicle].process_solid(velocity,contact.normal,contact.point)
+	# Only relative motion into the contact face contributes damage.
+	var speed=maxf(0,-(velocity-vehicle_velocity(other)).dot(contact.normal))
+	var tuning=cfg.crash
+	var first=damage[vehicle]
+	var previous=first.contact_times.get(other,-INF)
+	first.contact_times[other]=g.elapsed
+	if other:damage[other].contact_times[vehicle]=g.elapsed
+	if g.elapsed-previous<tuning.contactCooldown or speed<=tuning.safeSpeed:return
+	var amount=roundf(tuning.damageScale*pow(speed-tuning.safeSpeed,2))
+	if amount<=0:return
+	var heavy=speed>=cfg.heavyImpact
+	for target in [vehicle,other]:
+		if target==null:continue
+		var d=damage[target]
+		d.hit(minf(amount,d.max_hp*tuning.maxFraction),contact.point,heavy,false,true)
+	if heavy:LoudChaosEvent.emit({"point":contact.point})
 
 var body
 var props=[]
@@ -171,6 +201,12 @@ func debug_key(key):
 		KEY_F4:g.cycle.hours=cfg.rush[1][0]
 		KEY_F5:g.cycle.hours=cfg.night[0]
 		KEY_F7:population.test_car()
+		KEY_BRACKETLEFT,KEY_BRACKETRIGHT:
+			impacts.preset=posmod(impacts.preset+(1 if key==KEY_BRACKETRIGHT else -1),impacts.cfg.presets.size())
+			return true
+		KEY_F12:
+			impacts.launch_test()
+			return true
 		KEY_F9:stall.spawn(g)
 		KEY_F10:heat.increase()
 		_:return false

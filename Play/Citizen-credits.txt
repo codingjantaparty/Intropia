@@ -24,3 +24,9 @@ Indian Village Old Man Famous
 saksham12x (https://sketchfab.com/saksham12x)
 https://sketchfab.com/3d-models/indian-village-old-man-famous-1e5b1ce6cbdd47388eb694d5d2b56f1c
 CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+old women character
+sameer (https://sketchfab.com/sq55979)
+https://sketchfab.com/3d-models/old-women-character-67bff3effab544f39847ef3d75932319
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+Adapted for MCV with mesh cleanup, new colours, rig and poses.

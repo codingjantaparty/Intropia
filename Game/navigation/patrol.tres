@@ -1,0 +1,19 @@
+[gd_resource type="BehaviorTree" load_steps=7 format=3]
+[ext_resource type="Script" path="res://navigation/walk_leg.gd" id="1"]
+[sub_resource type="BlackboardPlan" id="Plan"]
+[sub_resource type="BTAction" id="Out"]
+script = ExtResource("1")
+custom_name = "Walk to destination"
+destination_index = 1
+[sub_resource type="BTWait" id="Pause"]
+duration = 0.65
+[sub_resource type="BTAction" id="Back"]
+script = ExtResource("1")
+custom_name = "Return to start"
+destination_index = 0
+[sub_resource type="BTSequence" id="Route"]
+children = [SubResource("Out"), SubResource("Pause"), SubResource("Back")]
+[resource]
+blackboard_plan = SubResource("Plan")
+root_task = SubResource("Route")
+

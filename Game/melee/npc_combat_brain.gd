@@ -33,7 +33,23 @@ func setup(npc,service):
 			break
 	reset()
 
+var navigator
+
+func navigation():
+	if not navigator:
+		navigator=preload("res://navigation/live_agent.gd").new()
+		navigator.bind_actor(router.game,actor,1.3,preload("res://navigation/city_ai.tres"))
+	return navigator
+
+func suspend():
+	if navigator and navigator.mode!="Combat":navigator.suspend()
+
 func reset():
+	if navigator:
+		navigator.suspend()
+		navigator.direction=0
+	phase=0
+	actor.rotation=Vector3.ZERO
 	state="IDLE"
 	actor.transform=home
 	melee.cancel()
@@ -52,6 +68,7 @@ func express(duration):
 		for key in ["Mouth_Open","Angry"]:speech.call("set_expression",key,1.0 if duration>0 else 0.0)
 
 func struck(event,spec):
+	suspend()
 	health.damage(spec.damage)
 	melee.cancel()
 	melee.freeze=spec.hitstopMs*.001
@@ -111,11 +128,14 @@ func tick(dt):
 		melee.cancel()
 		delta=(home.origin-actor.position).slide(Vector3.UP)
 		if delta.length()<.13:
+			if navigator:navigator.suspend()
 			actor.transform=home
 			state="IDLE"
 			return
-		actor.rotation=Vector3(0,atan2(-delta.x,-delta.z),0)
-		move_by(delta.normalized()*minf(delta.length(),router.config.chaseSpeed*dt))
+		var heading=navigation().combat_heading(delta,dt)
+		actor.rotation=Vector3(0,atan2(-heading.x,-heading.z),0)
+		move_by(heading*minf(delta.length(),router.config.chaseSpeed*dt))
+		actor.position.y=game.combat.floor_y(actor.position)
 		phase+=dt*8
 		game.Actors.walk(actor,phase,.33)
 		return
@@ -123,7 +143,9 @@ func tick(dt):
 	var gap=delta.length()-router.config.attackDistance
 	if gap>.02 and melee.state==Melee.State.IDLE:
 		var step=minf(gap,router.config.chaseSpeed*dt)
-		move_by(delta.normalized()*step)
+		var heading=navigation().combat_heading(delta,dt)
+		actor.rotation.y=atan2(-heading.x,-heading.z)
+		move_by(heading*step)
 		actor.position.y=game.combat.floor_y(actor.position)
 		phase+=step*5
 		game.Actors.walk(actor,phase,.38)

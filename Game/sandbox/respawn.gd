@@ -47,6 +47,7 @@ func tick(dt):
 	g.health=100
 	g.recovery_delay=0
 	g.pos=dest
+	g.district.update_at(dest,true)
 	g.ground=g.combat.floor_y(dest)
 	g.player.position=dest+Vector3.UP*g.ground
 	g.camera_update(0)

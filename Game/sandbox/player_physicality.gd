@@ -49,6 +49,7 @@ func drain(amount):
 	if stamina==0:exhausted=true
 
 func before_move(dt):
+	if bus.impacts.reactions.active.has(g.player):return true
 	if down:
 		elapsed+=dt
 		var next=g.pos+momentum*dt
@@ -93,30 +94,32 @@ func tick(dt):
 	for v in bus.damage:
 		if not v.visible:continue
 		var d=bus.damage[v]
+		if d.coast==Vector3.ZERO and v.position.distance_squared_to(g.pos)>bus.district_range_squared():continue
 		var velocity=Vector3.ZERO
 		if d.coast.length()>.01:
 			velocity=d.coast
 			var next=v.position+velocity*dt
-			var size=g.Actors.size_of(v)
-			var clear=g.clear_at(next+velocity.normalized()*size.y,size.x)
-			for other in g.fleet:
-				if other==v or not other.visible:continue
-				var gap=other.to_local(next)
-				var bounds=g.Actors.size_of(other)+size
-				if absf(gap.x)<bounds.x and absf(gap.z)<bounds.y:clear=false
-			if clear:
+			var contact=g.vehicle_contact(v,next,v.rotation.y)
+			if not contact:
+				var before=v.transform
 				v.position=next
+				bus.impacts.sweep(v,before,dt)
 				d.coast=velocity.move_toward(Vector3.ZERO,c.drag*dt)
 			else:
-				d.hit(velocity.length()*c.crashScale,next,true)
+				bus.crash(v,velocity,contact)
 				d.coast=Vector3.ZERO
-		elif g.driving and g.car==v:velocity=-v.basis.z*g.speed
-		elif bus.traffic.has(v) and not g.parked.has(v):velocity=-v.basis.z*bus.traffic[v].speed
-		if velocity.length()<c.hardBump:continue
-		var local=v.to_local(g.pos)
-		var half=g.Actors.size_of(v)+Vector2.ONE*.26
-		if not down and not g.driving and absf(local.x)<half.x and absf(local.z)<half.y:
-			fall(velocity,velocity.length()*c.roadRash)
+		else:velocity=bus.vehicle_velocity(v)
+		if velocity.length()<c.breakImpulse:continue
+		var half=g.Actors.size_of(v)
 		for prop in bus.props:
-			var offset=v.to_local(prop.node.position)
-			if absf(offset.x)<half.x and absf(offset.z)<half.y:prop.strike(velocity)
+			if not prop.node.visible:continue
+			var hit=g.SolidContact.prop_contact(v,prop.node.position,half,.26,velocity)
+			if hit:
+				prop.strike(velocity,true)
+				d.process_solid(velocity,hit.normal,hit.point,true)
+		for support in g.district.supports.values():
+			if support.broken or support.at.distance_squared_to(v.position)>12:continue
+			var hit=g.SolidContact.prop_contact(v,support.at,half,.105,velocity)
+			if hit:
+				g.district.break_support(support,velocity)
+				d.process_solid(velocity,hit.normal,hit.point,true)

@@ -22,14 +22,18 @@ func _init(city):
 	for n in walkers:original[n]=g.combat.brain(n).home
 
 func hide_actor(n):
+	bus.impacts.forget(n)
+	g.combat.brain(n).suspend()
 	n.hide()
 	g.combat.world.hurtboxes.erase(n.get_instance_id())
 	g.combat.brain(n).melee.cancel()
 
 func wake(n,point):
+	bus.impacts.forget(n)
 	var ai=g.combat.brain(n)
 	ai.home=Transform3D(Basis.IDENTITY,point)
 	ai.reset()
+	if bus.pedestrians.has(n):bus.pedestrians[n].reset()
 	n.show()
 
 func reset():
@@ -86,39 +90,13 @@ func deploy(level):
 		wake(units[i],point)
 		if i==0:patrol.dispatch(units[i])
 
-func chase(unit,d,dt,visible):
-	# Route around blocks via the nearest street intersection.
-	if not visible:
-		var here=unit.position
-		var route=INF
-		var best=d
-		for x in [-52,0,52]:
-			for z in [-52,0,52]:
-				var node=Vector3(x,0,z)
-				var distance=here.distance_to(node)
-				if distance<2 or distance+node.distance_to(g.pos)>=route:continue
-				if bus.heat.sight(unit,node):
-					route=distance+node.distance_to(g.pos)
-					best=node-here
-		d=best
-	var ai=g.combat.brain(unit)
-	unit.rotation.y=atan2(-d.x,-d.z)
-	ai.move_by(d.normalized()*dt*c.pursuitSpeed)
-	unit.position.y=g.combat.floor_y(unit.position)
-	ai.phase+=dt*12
-	g.Actors.walk(unit,ai.phase,.65)
-
 func test_car():
 	for v in g.traffic:
 		if g.parked.has(v) or not v.has_node("Body"):continue
 		var t=bus.traffic[v]
 		v.show()
+		t.reset_lane(g.pos.x)
 		v.position=g.pos+v.basis.z*c.heavyImpact
-		t.lane=v.position.x
-		t.speed=c.trafficSpeed
-		t.panic=0
-		t.offset=0
-		t.blocked=0
 		return
 
 func tick(dt):
@@ -149,19 +127,20 @@ func tick(dt):
 					free=n
 					break
 			if not free and walkers.size()<c.pedCap:
-				free=g.Actors.human(g,walkers.size()%5)
+				free=g.Actors.human(g,g.Actors.civilian_kind(walkers.size()))
 				walkers.append(free)
 				g.combat.register_actor(free)
 				bus.add_ped(free)
 			if free:
 				wake(free,point)
-				free.set_meta("roam",true)
-				bus.pedestrians[free].change("WALK")
 				spawned+=1
 				ped_count+=1
 	car_count=1+g.parked.size()-int(g.parked.has(g.fleet[0]))
 	for v in g.traffic:
 		if g.parked.has(v) or not v.visible:continue
+		if bus.impacts.stops.has(v) or v==bus.impacts.test_vehicle or bus.damage[v].fire>0 or bus.damage[v].fire_countdown>0 or (bus.traffic[v].offset!=0 and v.position.distance_squared_to(g.pos)<c.despawnRadius*c.despawnRadius):
+			car_count+=1
+			continue
 		if car_count>=c.vehicleCap or v.position.distance_to(g.pos)>c.despawnRadius or (car_count>=cars and outside(v.position)):
 			v.hide()
 			recycled+=1
@@ -172,6 +151,8 @@ func tick(dt):
 		var point=spot(bus.traffic[v].lane)
 		if point!=null:
 			v.position=point
+			var ai=bus.traffic[v]
+			ai.reset_lane(ai.lane)
 			v.show()
 			bus.damage[v].reset()
 			car_count+=1

@@ -8,6 +8,7 @@ func _ready():
 	cycle.hours=17.25
 	cycle.apply()
 	var patrol=city.population.patrol
+	patrol.ensure_loaded()
 	patrol.show()
 	patrol.position=Vector3(0,0,23)
 	patrol.rotation=Vector3.ZERO

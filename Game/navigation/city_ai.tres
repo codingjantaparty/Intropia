@@ -1,0 +1,28 @@
+[gd_resource type="BehaviorTree" load_steps=9 format=3]
+[ext_resource type="Script" path="res://navigation/decision.gd" id="1"]
+[sub_resource type="BlackboardPlan" id="Plan"]
+[sub_resource type="BTAction" id="Pursuit"]
+script = ExtResource("1")
+custom_name = "Pursuit"
+intent = "Pursuit"
+[sub_resource type="BTAction" id="Flee"]
+script = ExtResource("1")
+custom_name = "Flee"
+intent = "Flee"
+[sub_resource type="BTAction" id="Spectate"]
+script = ExtResource("1")
+custom_name = "Spectate"
+intent = "Spectate"
+[sub_resource type="BTAction" id="Patrol"]
+script = ExtResource("1")
+custom_name = "Patrol"
+intent = "Patrol"
+[sub_resource type="BTAction" id="Observe"]
+script = ExtResource("1")
+custom_name = "Observe"
+intent = "Observe"
+[sub_resource type="BTSelector" id="Priority"]
+children = [SubResource("Pursuit"), SubResource("Flee"), SubResource("Spectate"), SubResource("Patrol"), SubResource("Observe")]
+[resource]
+blackboard_plan = SubResource("Plan")
+root_task = SubResource("Priority")

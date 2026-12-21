@@ -24,7 +24,14 @@ func _init(city,n):
 	ai=g.combat.brain(n)
 	personality=bus.personality()
 
-func change(next,seconds=0.0,bark=""):
+func reset():
+	stare=0
+	touching=false
+	phase=0
+	change("WALK")
+
+func change(next,seconds=0.0,bark="",film=false):
+	ai.suspend()
 	state=next
 	timer=seconds
 	recording=false
@@ -32,7 +39,7 @@ func change(next,seconds=0.0,bark=""):
 	if not bark.is_empty():bus.barks.say(actor,bark)
 	if next=="RETALIATE_COMBAT":ai.state=next
 	if next in ["WITNESS_REPORT","SPECTATE_TAMASHA"]:
-		recording=next=="WITNESS_REPORT" or randf()<cfg.recordChance
+		recording=film or next=="WITNESS_REPORT" or randf()<cfg.recordChance
 		if recording:
 			if not icon:
 				icon=Label3D.new()
@@ -74,16 +81,15 @@ func bump(speed):
 
 func threat(data):
 	var d=(actor.position-data.point).slide(Vector3.UP)
-	if ai.busy() or d.length()>cfg.threatRadius or state in ["FLEE","WITNESS_REPORT"]:return
+	if not actor.visible or ai.busy() or d.length()>cfg.threatRadius or state in ["FLEE","WITNESS_REPORT"]:return
 	if personality=="TIMID" or (data.swing and state=="SPECTATE_TAMASHA" and d.normalized().dot(-g.player.basis.z)>.75 and d.length()<=cfg.ring[1]):
 		flee(d)
 	elif personality=="NORMAL" and state in ["IDLE","WALK"] and randf()<cfg.recordChance:
-		watch(data.point,0)
-		recording=true
+		watch(data.point,0,true)
 
-func watch(point,angle):
+func watch(point,angle,film=false):
 	goal=point+Vector3.FORWARD.rotated(Vector3.UP,angle)*randf_range(cfg.ring[0],cfg.ring[1])
-	change("SPECTATE_TAMASHA",cfg.threatRadius,"tamasha_cheer")
+	change("SPECTATE_TAMASHA",cfg.threatRadius,"tamasha_cheer",film)
 
 func step(d,speed,dt):
 	face(d)
@@ -116,22 +122,12 @@ func tick(dt):
 	timer-=dt
 	if state=="WALK":
 		if looking:change("IDLE",cfg.stareTime)
-		elif actor.get_meta("roam",false) or not actor in g.people:
-			if timer<=0:
-				timer=cfg.escalate
-				escape=[Vector3.FORWARD,Vector3.BACK,Vector3.RIGHT,Vector3.LEFT].pick_random()
-			step(escape,1.3,dt)
-		return
-	if timer<=0 and (not looking or state not in ["IDLE","ANNOYED"]) and state!="WITNESS_REPORT":
+	elif timer<=0 and (not looking or state not in ["IDLE","ANNOYED"]) and state!="WITNESS_REPORT":
 		change("WALK")
-		return
-	if state=="FLEE":
-		step(escape*cfg.flightSpeed,cfg.flightSpeed,dt)
-		return
-	var diff=(goal-actor.position).slide(Vector3.UP)
-	if state=="SPECTATE_TAMASHA" and diff.length()>.25:
-		step(diff,cfg.flightSpeed,dt)
-		return
+	ai.navigation().decide(dt,self)
+
+func observe(dt):
+	var d=(actor.position-g.pos).slide(Vector3.UP)
 	face(-d)
 	g.Actors.walk(actor,0,0)
 	if state in ["SPECTATE_TAMASHA","WITNESS_REPORT"]:

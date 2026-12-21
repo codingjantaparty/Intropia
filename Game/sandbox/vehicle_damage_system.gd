@@ -1,36 +1,46 @@
-extends RefCounted
+extends "res://sandbox/solid_damage.gd"
 class_name VehicleDamageSystem
-var hp=100.0
+var max_hp:float
+var hp:float
+var contact_times={}
+var stalled=false
 var tier=0
 var fire=0.0
 var wreck=false
 var tire=0.0
+var lights_out=false
 var glass=false
-var bus
-var g
 var c
-var v
 var smoke
 var flame
 var glow
 var warning
 var noise=0.0
 var originals={}
-var lights=[]
 var fx
 var coast=Vector3.ZERO
 
-func _init(city,vehicle):
+func _init(city,vehicle,kind=""):
 	bus=city
 	g=city.g
 	c=city.cfg
 	v=vehicle
+	if kind=="":kind="car" if v.has_node("Body") else "auto"
+	max_hp=c.vehicleHP[kind]
+	configure_structure(kind)
+	hp=max_hp
 	fx=g.combat.router.fx
-	for light in g.cycle.headlights:
-		if v.is_ancestor_of(light):lights.append(light)
 
 func reset():
-	hp=100
+	repair_vehicle()
+
+func repair_vehicle():
+	bus.impacts.reset_vehicle(v)
+	reset_structure()
+	lights_out=false
+	hp=max_hp
+	contact_times.clear()
+	stalled=false
 	tier=0
 	tire=0
 	fire=0
@@ -48,7 +58,7 @@ func reset():
 func plume(color,amount,scale):
 	var emitter=CPUParticles3D.new()
 	v.add_child(emitter)
-	emitter.position=Vector3(0,.94,-g.Actors.size_of(v).y*.74)
+	emitter.position=Vector3(0,1.22 if v.get_meta("compact",false) else .94,-g.Actors.size_of(v).y*.74)
 	emitter.mesh=QuadMesh.new()
 	emitter.mesh.size=Vector2.ONE*3.4
 	emitter.direction=Vector3.UP
@@ -66,6 +76,7 @@ func plume(color,amount,scale):
 	mat.albedo_texture=g.cycle.glow_texture
 	mat.albedo_color=color
 	var fade=Gradient.new()
+	fade.set_color(0,Color.WHITE)
 	fade.set_color(1,Color(1,1,1,0))
 	emitter.color_ramp=fade
 	mat.vertex_color_use_as_albedo=true
@@ -82,7 +93,7 @@ func paint(color):
 			if not originals.has(mesh):originals[mesh]=mesh.material_overlay
 			mesh.material_overlay=mat
 
-func hit(amount,point,heavy=false,window=false):
+func hit(amount,point,heavy=false,window=false,collision=false):
 	if hp<=0:return
 	hp=maxf(0,hp-amount)
 	var local=v.to_local(point)
@@ -94,7 +105,7 @@ func hit(amount,point,heavy=false,window=false):
 		glass=true
 		fx.burst("glass_shatter",point,Vector3.UP)
 		fx.sound(["glass1","glass2"],point,c.heavyImpact)
-	while tier<c.damageTiers.size() and hp<=c.damageTiers[tier]:
+	while tier<c.damageTiers.size() and hp<=max_hp*c.damageTiers[tier]/100.0:
 		tier+=1
 		match tier:
 			1:
@@ -107,6 +118,12 @@ func hit(amount,point,heavy=false,window=false):
 			3:
 				smoke.mesh.material.albedo_color=Color(.055,.045,.05,.78)
 			4:
+				if collision:
+					# Collision failure leaves a disabled, smoking vehicle, with no ignition timer.
+					stalled=true
+					coast=Vector3.ZERO
+					bus.hijack.eject(v,false,true)
+					return
 				if not flame:
 					flame=plume(Color(1,.28,.02,.84),28,.65)
 					flame.mesh.material.blend_mode=BaseMaterial3D.BLEND_MODE_ADD
@@ -167,17 +184,21 @@ func explode():
 		else:bus.body.fall((g.pos-v.position).normalized()*force*c.heavyImpact,c.blastDamage*force)
 
 func tick(dt):
-	if not v.visible:return
+	if not v.visible:
+		tick_structure(dt)
+		return
 	var driver=bus.traffic.get(v)
 	var flash=driver and driver.state=="BLOCKED" and not g.parked.has(v)
-	for light in lights:
+	for light in profile.headlight_nodes:
+		if not is_instance_valid(light):continue
 		var level=g.cycle.light_level
 		if flash:level=float(sin(driver.blocked*16)>0)
 		if tier>=3 and randf()<.35:level=0
-		if wreck:level=0
+		if wreck or stalled or lights_out:level=0
 		light.visible=level>0
 		light.light_energy=level*(2.1 if light.spot_range>15 else 1.65)
-	if not tier or wreck:return
+	tick_structure(dt)
+	if not tier or wreck or stalled:return
 	noise-=dt
 	if noise<=0:
 		noise=randf_range(.4,1.1)

@@ -1,0 +1,19 @@
+{
+  "minImpactKmh": 3.0, "cooldownSeconds": 0.32,
+  "scrapeNormalKmh": 12.0, "scrapeTangentKmh": 20.0,
+  "scrapeHpPerSecond": [2.0, 5.0], "scrapePeakKmh": 120.0,
+  "solid": {"solidity": 1.0, "maxTier": 5},
+  "breakable": {"solidity": 0.42, "maxTier": 2},
+  "promoteBelowHp": [70, 40, 15],
+  "tiers": [
+    {"minKmh": 0,  "loss": 8,  "trauma": [0, 2],   "engineLoss": 0,   "speedFactor": 1.0, "pull": 0, "grip": 1},
+    {"minKmh": 30, "loss": 20, "trauma": [3, 8],   "engineLoss": 10,  "speedFactor": 1.0, "pull": 0, "grip": 1},
+    {"minKmh": 51, "loss": 38, "trauma": [10, 20], "engineLoss": 25,  "speedFactor": 0.88, "pull": 0.065, "grip": 0.97},
+    {"minKmh": 71, "loss": 60, "trauma": [25, 45], "engineLoss": 55,  "speedFactor": 0.70, "pull": 0.24, "grip": 0.69},
+    {"minKmh": 91, "loss": 95, "trauma": [50, 85], "engineLoss": 100, "speedFactor": 0.0, "pull": 0.57, "grip": 0.36}
+  ],
+  "stallSeconds": 2.5, "stunSeconds": 0.55, "radiatorHpPerSecond": 0.65,
+  "fireRiskHp": 20, "fireDelaySeconds": 6.0, "tireBlowoutChance": 0.4,
+  "lockedSpeedFactor": 0.24, "axleSpeedFactor": 0.78, "spinRate": 1.65,
+  "sideIntrusionMultiplier": 1.15, "sparkInterval": 0.16
+}
