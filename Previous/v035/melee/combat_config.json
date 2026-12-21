@@ -1,0 +1,47 @@
+{
+  "npcDefaultMaxHp": 120,
+  "inputBufferMs": 150,
+  "pitchVariation": 0.06,
+  "staggerSeconds": 0.25,
+  "retaliationCooldown": 1.2,
+  "chaseSpeed": 2.4,
+  "attackDistance": 0.74,
+  "patrolLeash": 18,
+  "markRayMeters": 1.8,
+  "maxMarks": 72,
+  "shakeSeconds": 0.14,
+  "damageFlashSeconds": 0.24,
+  "fallSeconds": 0.55,
+  "deathImpulse": 2.1,
+  "headMultiplier": 1.42,
+  "regenDelay": 6,
+  "throwSeconds": 0.62,
+  "weapons": {
+    "unarmed_punch": {
+      "damage": 10,
+      "bloodAndShoutAfterHits": 2,
+      "solidSurfaceSelfDamage": 5,
+      "rangeMeters": 0.95,
+      "hitstopMs": 40,
+      "cameraShakeIntensity": 0.25,
+      "triggersNpcRetaliation": true,
+      "seconds": 0.42,
+      "radius": 0.115,
+      "open": 0.27,
+      "close": 0.68
+    },
+    "baseball_bat": {
+      "damage": 24,
+      "bloodAndShoutAfterHits": 2,
+      "solidSurfaceSelfDamage": 0,
+      "rangeMeters": 1.65,
+      "hitstopMs": 65,
+      "cameraShakeIntensity": 0.55,
+      "triggersNpcRetaliation": true,
+      "seconds": 0.73,
+      "radius": 0.095,
+      "open": 0.27,
+      "close": 0.68
+    }
+  }
+}

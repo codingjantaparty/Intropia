@@ -1,0 +1,146 @@
+extends Control
+var game
+var font=SystemFont.new()
+var title=SystemFont.new()
+const DARK=Color("171426eb")
+const GOLD=Color("ffcd58")
+const MINT=Color("58efdb")
+const PINK=Color("fa487d")
+const WHITE=Color("fff5db")
+
+func _ready():
+	font.font_names=PackedStringArray(["Segoe UI","Nirmala UI"])
+	font.font_weight=650
+	title.font_names=PackedStringArray(["Arial Black","Arial"])
+	title.font_weight=900
+	title.font_italic=true
+	mouse_filter=MOUSE_FILTER_IGNORE
+
+func text(x,y,s,h=16,c=WHITE,heavy=false):
+	draw_string(title if heavy else font,Vector2(x,y),s,HORIZONTAL_ALIGNMENT_LEFT,-1,h,c)
+
+func panel(x,y,w,h,c=DARK):
+	var style=StyleBoxFlat.new()
+	style.bg_color=c
+	style.set_corner_radius_all(9)
+	draw_style_box(style,Rect2(x,y,w,h))
+
+func radar(g):
+	var center=Vector2(122,size.y-143)
+	draw_circle(center,92,DARK)
+	draw_circle(center,91,WHITE,false,2.5,true)
+	for off in [-62,0,62]:
+		draw_line(center+Vector2(-68,off),center+Vector2(68,off),Color("564960"),13)
+		draw_line(center+Vector2(off,-68),center+Vector2(off,68),Color("564960"),13)
+	var target=center+Vector2(g.goal.x,g.goal.z)*1.19
+	draw_circle(target,7,GOLD)
+	if not g.driving:draw_circle(center+Vector2(g.car.position.x,g.car.position.z)*1.19,5,MINT)
+	var origin=center+Vector2(g.pos.x,g.pos.z)*1.19
+	var d=Vector2(-sin(g.yaw),-cos(g.yaw))
+	draw_colored_polygon(PackedVector2Array([origin+11*d,origin-8*d+d.orthogonal()*7,origin-4*d,origin-8*d-d.orthogonal()*7]),Color.WHITE)
+	text(center.x-5,center.y-72,"N",12)
+
+func _draw():
+	var g=game
+	var w=size.x
+	var h=size.y
+	text(31,65,"MCV",41,PINK,true)
+	text(29,62,"MCV",41,MINT,true)
+	text(142,62,"CITY",41,WHITE,true)
+	text(32,85,"G U L A B P U R     /     E V E N I N G   S H I F T",11)
+	panel(30,105,307,96)
+	draw_rect(Rect2(30,115,4,76),GOLD)
+	text(48,130,"CHAI RUN    /    0"+str(mini(3,g.stage+1))+" OF 03",13,GOLD)
+	text(48,157,["Meet the chai vendor","Deliver to Nagar Palika","Return to Kamraz","Shift complete"][g.stage],21)
+	text(48,183,g.hint,15,MINT)
+	panel(w-268,26,238,134)
+	var left=w-249
+	text(left,61,g.cycle.clock_text(),28,WHITE,true)
+	text(w-133,57,g.cycle.period(),14,GOLD)
+	# Heart, continuous health fill and exact value beneath the clock.
+	draw_circle(Vector2(left+5,80),5.2,PINK)
+	draw_circle(Vector2(left+13,80),5.2,PINK)
+	draw_colored_polygon(PackedVector2Array([Vector2(left,81),Vector2(left+18,81),Vector2(left+9,91)]),PINK)
+	draw_rect(Rect2(left+28,78,133,10),Color("504059"))
+	draw_rect(Rect2(left+28,78,133*g.health/100.0,10),PINK if g.health>25 else Color("ff542e"))
+	text(left+171,88,str(ceili(g.health)),15)
+	draw_line(Vector2(left,101),Vector2(w-48,101),Color("493e57"))
+	text(left,124,"₹ "+str(g.cash),17,MINT)
+	text(w-134,124,str(int(Engine.get_frames_per_second()))+" FPS",14)
+	text(left,147,["LOW","MEDIUM","HIGH"][g.quality]+"    /    F2   GRAPHICS",12)
+	radar(g)
+	if not g.driving:weapons(g.combat,w,h)
+	if g.driving:
+		panel(w-220,h-174,190,114)
+		text(w-201,h-150,"K A M R A Z",13,MINT)
+		text(w-202,h-97,"%03d" % abs(g.speed*3.6),44,WHITE,true)
+		text(w-91,h-98,"KM/H",14,GOLD)
+		draw_rect(Rect2(w-201,h-83,151,6),Color("584051"))
+		draw_rect(Rect2(w-201,h-83,151*abs(g.speed)/24,6),GOLD)
+	var guide="WASD   Drive      SPACE   Brake      H   Horn      E   Exit      R   Reset" if g.driving else "WASD   Move      SHIFT   Sprint      SPACE   Jump      E   Kamraz      R   Reset"
+	panel(w/2-298,h-64,596,42)
+	text(w/2-278,h-37,guide,15)
+	if g.notice_time>0:
+		panel(w/2-213,h-178,426,45)
+		text(w/2-194,h-149,g.notice,17,GOLD)
+	if g.paused:
+		draw_rect(Rect2(Vector2.ZERO,size),Color("19152aaa"))
+		panel(w/2-238,h/2-160,476,320)
+		text(w/2-205,h/2-97,"EVENING SHIFT",31,GOLD,true)
+		text(w/2-205,h/2-48,"Mouse   Look around       Wheel   Zoom",18)
+		text(w/2-205,h/2-12,"F2   Graphics       F11   Fullscreen",18)
+		text(w/2-205,h/2+24,"F3   Character     M   Sound "+("on" if g.sound else "off")+"",18)
+		text(w/2-205,h/2+57,"F6   Advance one hour in game",16)
+		text(w/2-205,h/2+97,"ESC   Resume             Q   Quit",20,MINT)
+
+
+
+func bat_icon(p,col):
+	var dir=Vector2(0.59,-0.81)
+	var side=dir.orthogonal()
+	draw_line(p-dir*14,p+dir*12,col,3,true)
+	draw_line(p-dir*3,p+dir*14,col,8,true)
+	draw_line(p+dir*3-side*4,p+dir*3+side*4,DARK,2,true)
+
+func weapons(c,w,h):
+	var center=Vector2(w,h)*0.5
+	if c.aiming:
+		for point in c.arc_points:
+			if not game.cam.is_position_behind(point):
+				var dot=game.cam.unproject_position(point)
+				if dot.distance_to(center)>16:
+					draw_circle(dot,3.3,DARK)
+					draw_circle(dot,2.1,GOLD)
+	var col=MINT if c.aim_actor else Color.WHITE
+	if c.flash>0:col=GOLD
+	for i in 4:
+		var dir=Vector2.RIGHT.rotated(i*PI/2+(PI/4 if c.flash>0 else 0.0))
+		draw_line(center+dir*5,center+dir*13,DARK,4,true)
+		draw_line(center+dir*5,center+dir*13,col,2,true)
+	draw_circle(center,2,col)
+	var base=w/2-161
+	panel(base-10,h-124,342,52)
+	for i in 6:
+		var x=base+i*54
+		var chosen=c.selected==i
+		panel(x,h-117,49,38,MINT if chosen else Color("383347"))
+		text(x+5,h-103,str(i+1),11,DARK if chosen else WHITE)
+		if c.slots[i]!="":bat_icon(Vector2(x+28,h-98),DARK if chosen else GOLD)
+		else:draw_line(Vector2(x+21,h-97),Vector2(x+31,h-97),Color("82798e"),2)
+	panel(w-265,h-166,235,108)
+	text(w-248,h-139,"CRICKET BAT" if c.equipped() else "FISTS",17,GOLD,true)
+	text(w-248,h-116,"LMB   Swing     G   Drop" if c.equipped() else "LMB   Punch     1–6   Select",14)
+	text(w-248,h-94,("Release RMB to throw" if c.aiming else "Hold RMB to aim throw") if c.equipped() else ("1   Equip bat" if c.carrying() else "F   Pick up nearby bat"),14,MINT)
+	text(w-248,h-73,"0   Fists",13)
+	if not c.carrying() and not c.airborne:
+		var pos=c.bat.position+Vector3.UP*0.45
+		if not game.cam.is_position_behind(pos):
+			var p=game.cam.unproject_position(pos)
+			var hint="F   Pick up bat" if c.pickup_range() else "Bat   "+str(roundi(game.pos.distance_to(pos)))+" m"
+			panel(p.x-59,p.y-19,118,29)
+			text(p.x-48,p.y+1,hint,14,MINT)
+		var mark=Vector2(122,h-143)+Vector2(pos.x,pos.z)*1.19
+		draw_circle(mark,5,PINK)
+
+
+

@@ -1,0 +1,471 @@
+extends Node3D
+const Actors=preload("res://actors.gd")
+const City=preload("res://city.gd")
+const Hud=preload("res://hud.gd")
+const Kit=preload("res://kit.gd")
+var cam=Camera3D.new()
+var sun=DirectionalLight3D.new()
+var hud=Hud.new()
+var car:Node3D
+var player:Node3D
+var marker:Node3D
+var traffic=[]
+var people=[]
+var pos=Vector3.ZERO
+var yaw=0.0
+var orbit=0.0
+var pitch=0.207
+var zoom=1.0
+var speed=0.0
+var vz=0.0
+var phase=0.0
+var driving=false
+var paused=false
+var quality=2
+var cash=0
+var stage=0
+var goal=Vector3.ZERO
+var hint=""
+var notice=""
+var notice_time=0.0
+var elapsed=0.0
+var sound=true
+var engine=AudioStreamPlayer.new()
+var horn=AudioStreamPlayer.new()
+var roll=0.0
+var lean=0.0
+var bounce=0.0
+var spring=0.0
+var look_time=0.0
+var screenshot=false
+var shadow:Node3D
+var test=false
+var frames=0
+var studio:Node3D
+
+func _ready():
+	seed(56)
+	var args=OS.get_cmdline_user_args()
+	screenshot=args.has("preview") or args.has("character")
+	test=args.has("verify")
+	var env=Environment.new()
+	env.background_mode=Environment.BG_SKY
+	env.sky=Sky.new()
+	var sh=ShaderMaterial.new()
+	sh.shader=preload("res://sky.gdshader")
+	env.sky.sky_material=sh
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color=Color("fff1f7")
+	env.ambient_light_energy=0.59
+	env.fog_enabled=true
+	env.fog_light_color=Color("ffbd9d")
+	env.fog_density=0.0045
+	env.fog_sky_affect=0.0
+	cam.environment=env
+	add_child(cam)
+	cam.fov=65
+	cam.near=0.075
+	add_child(sun)
+	sun.rotation_degrees=Vector3(-33,-39,0)
+	sun.light_color=Color("ffdeac")
+	sun.light_energy=0.78
+	sun.directional_shadow_max_distance=40
+	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.shadow_opacity=0.76
+	set_quality(2)
+	City.new().build(self)
+	player=preload("res://hero.gd").new()
+	add_child(player)
+	car=Actors.car(self)
+	shadow=shade(self,0.49,0.33)
+	shade(car,1.22,2.25)
+	var vendor=Actors.human(self,"e7a842")
+	vendor.position=Vector3(-9.43,0.17,4.9)
+	vendor.rotation.y=-PI/2
+	for i in 6:
+		traffic.append(Actors.auto(self))
+		shade(traffic.back(),0.94,1.62)
+	for i in 12:
+		people.append(Actors.human(self,["d85c3f","efad42","bb4374","31837b"][i%4]))
+	var k=Kit.new(self)
+	for i in 32:
+		var a=i*TAU/32
+		k.put(1.57*sin(a),0.049,1.57*cos(a),0.321,0.06,0.115,"ffcd34","lit",0,a)
+	k.put(0,2.9,0,0.62,0.62,0.62,"ffe041","lit",PI/4,0,PI/4)
+	marker=k.finish()
+	hud.game=self
+	add_child(hud)
+	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(engine)
+	add_child(horn)
+	engine.stream=tone(false)
+	horn.stream=tone(true)
+	engine.volume_db=-32
+	if not test:engine.play()
+	reset()
+	update_goal()
+	if args.has("drive-preview"):
+		toggle_vehicle()
+		screenshot=true
+	camera_update(0.0)
+	if not (test or screenshot):Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+	if args.has("character"):
+		toggle_studio()
+		if args.has("face"):
+			studio.face_view(true)
+			if args.has("side"):studio.angle=1.13
+			if args.has("back"):studio.angle=PI-0.26
+		if args.has("sprint"):studio.mode=2
+		if args.has("walk"):studio.mode=1
+	if test:verify()
+
+func shade(parent,w,d):
+	var blob=MeshInstance3D.new()
+	var mesh=CylinderMesh.new()
+	mesh.height=0.003
+	mesh.top_radius=1
+	mesh.bottom_radius=1
+	var m=StandardMaterial3D.new()
+	m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color=Color(0.09,0.047,0.14,0.45)
+	mesh.material=m
+	blob.mesh=mesh
+	blob.scale=Vector3(w,1,d)
+	blob.position.y=0.032
+	blob.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(blob)
+	return blob
+
+func tone(beep):
+	var clip=AudioStreamWAV.new()
+	clip.format=AudioStreamWAV.FORMAT_16_BITS
+	clip.mix_rate=22050
+	var buf=PackedByteArray()
+	buf.resize(44100)
+	for i in 22050:
+		var t=i/22050.0
+		var value=(sin(TAU*410*t)+sin(TAU*520*t))*maxf(0,1.0-t*2.65) if beep else sin(TAU*55*t)+0.5*sin(TAU*110*t)+0.3*sin(TAU*165*t)
+		buf.encode_s16(i*2,int(value*10500))
+	clip.data=buf
+	if not beep:
+		clip.loop_mode=AudioStreamWAV.LOOP_FORWARD
+		clip.loop_end=22050
+	return clip
+
+func reset():
+	driving=false
+	pos=Vector3(-3,0,31)
+	car.position=Vector3(-0.63,0,29.12)
+	car.rotation=Vector3.ZERO
+	player.position=pos
+	player.visible=true
+	player.rotation=Vector3.ZERO
+	yaw=0
+	orbit=0
+	pitch=0.207
+	zoom=1
+	speed=0
+	vz=0
+	lean=0
+	roll=0
+	bounce=0
+	spring=0
+
+func tell(msg):
+	notice=msg
+	notice_time=2.25
+
+func set_quality(q):
+	quality=q
+	sun.shadow_enabled=q>0
+	get_viewport().msaa_3d=Viewport.MSAA_2X if q==2 else Viewport.MSAA_DISABLED
+	get_viewport().scaling_3d_scale=[0.67,0.86,1.0][q]
+
+func pause_game(flag):
+	paused=flag
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if flag else Input.MOUSE_MODE_CAPTURED
+	engine.stream_paused=paused
+
+func _notification(what):
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not test and not screenshot:
+		if studio:toggle_studio()
+		pause_game(true)
+
+func toggle_studio():
+	if studio:
+		cam.current=true
+		sun.light_energy=studio.old_energy
+		studio.queue_free()
+		studio=null
+		hud.show()
+		engine.stream_paused=false
+	else:
+		studio=preload("res://fitting.gd").new()
+		add_child(studio)
+		hud.hide()
+		engine.stream_paused=true
+
+func _input(e):
+	if e is InputEventKey and e.pressed and not e.echo and not paused:
+		if e.keycode==KEY_F3 or (studio and e.keycode==KEY_ESCAPE):
+			toggle_studio()
+			return
+	if studio:
+		studio.handle(e)
+		return
+	if e is InputEventKey and e.pressed and not e.echo:
+		match e.keycode:
+			KEY_ESCAPE:pause_game(not paused)
+			KEY_Q:
+				if paused:get_tree().quit()
+			KEY_M:
+				sound=not sound
+				AudioServer.set_bus_mute(0,not sound)
+			KEY_F2:set_quality((quality+1)%3)
+			KEY_F11:
+				get_window().mode=Window.MODE_FULLSCREEN if get_window().mode==Window.MODE_WINDOWED else Window.MODE_WINDOWED
+			KEY_R:
+				reset()
+				tell("Back at Station Road")
+			KEY_E:
+				if not paused:toggle_vehicle()
+			KEY_H:
+				if driving and not paused:horn.play()
+			KEY_SPACE:
+				if not driving and not paused and pos.y<0.01:vz=6.55
+	if paused:return
+	if e is InputEventMouseMotion:
+		orbit=wrapf(orbit-e.relative.x*0.003,-PI,PI)
+		pitch=clampf(pitch+e.relative.y*0.0025,-0.06,0.86)
+		look_time=1.28
+	if e is InputEventMouseButton and e.pressed:
+		if e.button_index==MOUSE_BUTTON_WHEEL_DOWN:zoom=minf(1.55,zoom+0.11)
+		if e.button_index==MOUSE_BUTTON_WHEEL_UP:zoom=maxf(0.63,zoom-0.11)
+
+func toggle_vehicle():
+	if driving:
+		if abs(speed)>1.5:
+			tell("Brake before getting out")
+			return
+		for side in [-1,1]:
+			var p=pos+car.basis.x*1.74*side
+			if clear_at(p,0.35):
+				pos=p
+				player.position=p
+				player.visible=true
+				driving=false
+				speed=0
+				return
+		tell("Park a little farther from the wall")
+	elif pos.distance_to(car.position)<3.55 and pos.y<0.1:
+		pos=car.position
+		yaw=car.rotation.y
+		driving=true
+		orbit=0
+		player.visible=false
+		vz=0
+	else:tell("Move closer to the yellow car and press E")
+
+func clear_at(p,r):
+	if maxf(abs(p.x),abs(p.z))>59.6-r:return false
+	if minf(absf(p.x-roundf(p.x/52)*52),absf(p.z-roundf(p.z/52)*52))>10.21-r:return false
+	if absf(p.x+8.49)<0.77+r and absf(p.z-4.9)<2.04+r:return false
+	for cart in [Vector2(-8.19,22.5),Vector2(8.19,-31.6),Vector2(43.8,18)]:
+		if absf(p.x-cart.x)<0.71+r and absf(p.z-cart.y)<1.21+r:return false
+	if absf(p.x+16)+absf(p.z+16)<11.45+r:return false
+	return true
+
+func free_walk(p):
+	var diff=car.basis.inverse()*(p-car.position)
+	return clear_at(p,0.34) and (absf(diff.x)>1.29 or absf(diff.z)>2.27)
+
+func car_clear(p,a):
+	var dir=Vector3.FORWARD.rotated(Vector3.UP,a)
+	for off in [-1.04,0,1.04]:
+		var point=p+dir*off
+		if not clear_at(point,1.02):return false
+		for r in traffic:
+			if point.distance_squared_to(r.position)<3.85:return false
+	return true
+
+func move_car(dt,gas,turn,brake):
+	var old=speed
+	if brake:speed=move_toward(speed,0,23*dt)
+	elif gas!=0:speed=move_toward(speed,24 if gas>0 else -9,(16 if gas*speed<0 else 9)*dt)
+	else:speed=move_toward(speed,0,4.5*dt)
+	var new_yaw=yaw-turn*dt*clampf(speed/4,-1,1)*(1.93-abs(speed)*0.024)
+	var dest=pos+Vector3.FORWARD.rotated(Vector3.UP,new_yaw)*speed*dt
+	if car_clear(dest,new_yaw):
+		pos=dest
+		yaw=new_yaw
+	else:
+		speed*=-0.27
+		spring=0.52
+		if abs(old)>5:tell("Easy on the paintwork!")
+	car.position=pos
+	car.rotation.y=yaw
+	roll=lerpf(roll,turn*speed*0.004,dt*6)
+	lean=lerpf(lean,clampf((speed-old)*0.19,-0.13,0.07),dt*9)
+	# Damped chassis spring over the raised pedestrian crossings.
+	var lane=absf(pos.z-roundf(pos.z/52)*52) if absf(cos(yaw))>0.7 else absf(pos.x-roundf(pos.x/52)*52)
+	var rise=0.073 if absf(lane-9.4)<0.98 else 0.0
+	spring+=((rise-bounce)*170-16*spring)*dt
+	bounce+=spring*dt
+	car.get_child(0).position.y=bounce
+	car.get_child(0).rotation=Vector3(lean,0,roll)
+	for i in [1,3]:car.get_child(i).rotation.y=-turn*0.34
+
+func move_person(dt,gas,turn,sprint):
+	var v=Vector3(turn,0,-gas).normalized().rotated(Vector3.UP,yaw+orbit)
+	var pace=6.9 if sprint else 3.65
+	var step=v*pace*dt
+	if free_walk(pos+Vector3(step.x,0,0)):pos.x+=step.x
+	if free_walk(pos+Vector3(0,0,step.z)):pos.z+=step.z
+	vz-=18*dt
+	pos.y=maxf(0,pos.y+vz*dt)
+	if pos.y==0:vz=0
+	if v.length_squared()>0:
+		player.rotation.y=lerp_angle(player.rotation.y,atan2(-v.x,-v.z),dt*14)
+		phase+=pace*dt*2.21
+	player.pose(phase,v.length()*pace*0.115,pos.y>0.01,dt)
+	player.position=pos+Vector3.UP*(-sin(phase)*sin(phase)*0.059*v.length())
+
+func update_goal():
+	match stage:
+		0:
+			goal=Vector3(-6,0,4.9)
+			if not driving and pos.distance_to(goal)<2.1:
+				stage=1
+				tell("Two cutting chais for the permit desk!")
+		1:
+			goal=Vector3(-8,0,-8)
+			if not driving and pos.distance_to(goal)<2.2:
+				stage=2
+				cash+=100
+				tell("Chai delivered!   +100 rupees")
+		2:
+			goal=car.position
+			if driving:
+				stage=3
+				tell("Shift paid. Explore the neighbourhood!")
+		3:
+			goal=Vector3(-6,0,4.9)
+			if not driving and pos.distance_to(goal)<2:stage=1
+	marker.position=goal
+	marker.rotation.y=elapsed*1.8
+	var dist=roundi(pos.distance_to(goal))
+	if stage==2:hint="Press E to drive" if dist<4 else "Find your yellow car"
+	elif stage==3:hint="Free roam or repeat the run"
+	else:hint="Stop and exit with E" if driving else "Reach the gold ring on foot"
+	hint+="   /   "+str(dist)+" m"
+
+func camera_update(dt):
+	look_time-=dt
+	if driving and look_time<0 and abs(speed)>1:orbit=lerp_angle(orbit,0,1-exp(-dt*4))
+	var focus=pos+Vector3.UP*(1.24 if driving else 1.02)
+	var ray=Vector3(0,sin(pitch),cos(pitch)).rotated(Vector3.UP,yaw+orbit)
+	var length=(7.5 if driving else 5.05)*zoom
+	var distance=0.36
+	while distance<length:
+		if not clear_at(focus+ray*distance,0.14):break
+		distance+=0.14
+	cam.position=focus+ray*maxf(0.32,distance-0.16)
+	cam.look_at(focus)
+	cam.fov=lerpf(cam.fov,65+absf(speed)*0.28,dt*4)
+
+func street_life(dt):
+	for i in traffic.size():
+		var r=traffic[i]
+		var side=1 if i%2 else -1
+		var x=(floori(i/2.0)-1)*52+side*4.36
+		if not r.has_meta("init"):
+			r.position=Vector3(x,0,[-32,14,-18,3,28,-32][i])
+			r.rotation.y=PI if side>0 else 0
+			r.set_meta("init",true)
+		var probe=r.position+Vector3(0,0,side*2.45)
+		if probe.distance_to(pos)>2.25 and probe.distance_to(car.position)>3.1:
+			r.position.z=wrapf(r.position.z+side*dt*5.2,-58,58)
+	for i in people.size():
+		var npc=people[i]
+		var t=elapsed*0.079+i*1.63
+		npc.position=Vector3((-1 if i%2 else 1)*(8.58+i%3*0.36),0.16,(26 if i%4<2 else -26)+sin(t)*12.5)
+		npc.rotation.y=PI if cos(t)>0 else 0
+		Actors.walk(npc,t*58,0.37*abs(cos(t)))
+
+func _physics_process(dt):
+	if paused or test or studio:return
+	elapsed+=dt
+	notice_time-=dt
+	street_life(dt)
+	var turn=int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A))
+	var gas=int(Input.is_key_pressed(KEY_W))-int(Input.is_key_pressed(KEY_S))
+	if driving:move_car(dt,gas,turn,Input.is_key_pressed(KEY_SPACE))
+	else:move_person(dt,gas,turn,Input.is_key_pressed(KEY_SHIFT))
+	engine.volume_db=-28+abs(speed)*0.48 if driving else -80
+	engine.pitch_scale=0.8+absf(speed)*0.079
+	update_goal()
+	camera_update(dt)
+
+func _process(_dt):
+	shadow.visible=not driving
+	shadow.position=Vector3(pos.x,0.032,pos.z)
+	hud.queue_redraw()
+	frames+=1
+	if screenshot and frames==80:
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(OS.get_executable_path().get_base_dir()+("/face.png" if studio and studio.portrait else ("/character.png" if studio else ("/driving.png" if driving else "/preview.png"))))
+		get_tree().quit()
+
+func verify():
+	street_life(0)
+	toggle_vehicle()
+	assert(driving)
+	for i in 65:move_car(1.0/60,1,0,false)
+	assert(speed>8 and pos.z<27)
+	toggle_vehicle()
+	assert(driving)
+	for i in 45:move_car(1.0/60,0,0,true)
+	toggle_vehicle()
+	assert(not driving)
+	reset()
+	vz=6.55
+	for i in 20:move_person(1.0/60,0,0,false)
+	assert(pos.y>0.8)
+	for i in 220:move_person(1.0/60,1,0,true)
+	assert(pos.y==0 and pos.z<7)
+	pos=Vector3(-6,0,5)
+	update_goal()
+	assert(stage==1)
+	pos=Vector3(-8,0,-8)
+	update_goal()
+	assert(stage==2 and cash==100)
+	reset()
+	toggle_vehicle()
+	update_goal()
+	assert(stage==3)
+	assert(not car_clear(Vector3(18,0,23),0))
+	toggle_studio()
+	studio.face_view(true)
+	assert(studio.portrait and studio.models[1].visible and not studio.models[0].visible)
+	studio.face_view(false)
+	assert(studio.models[0].visible and studio.models[2].visible)
+	for mode in 4:
+		studio.mode=mode
+		for step in 60:
+			studio.update_pose(1.0/60)
+			assert(studio.models[0].knees[0].global_transform.is_finite())
+	assert(studio.camera.current)
+	toggle_studio()
+	assert(cam.current and hud.visible and driving and is_equal_approx(sun.light_energy,0.78))
+	print("PASS: drive, brake, exit, jump, sprint, delivery, payout, collision, portrait mode, four studio poses, camera restore")
+	get_tree().quit()
+
+
+
+
+
+
+
+
+

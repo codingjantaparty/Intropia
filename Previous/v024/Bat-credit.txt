@@ -1,0 +1,6 @@
+Optional model credit (the linked mesh is not bundled)
+Cricket Bat(Sports) by Rohit Pawar
+https://sketchfab.com/3d-models/cricket-batsports-d2d8e37424cb433a8f16c7f51ac5765f
+Creative Commons Attribution 4.0 https://creativecommons.org/licenses/by/4.0/
+If provided as CricketBat.glb, the model is rotated, centred and scaled to fit the character at runtime.
+The included fallback bat is original procedural geometry.

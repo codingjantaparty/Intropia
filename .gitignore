@@ -2,16 +2,16 @@
 Game/.godot/
 .godot/
 
-# Build outputs, executables, and local runtime data
+# Build outputs, archives, executables, and local runtime data
 Play/MCV-City.exe
 Play/LocalData/
 *.exe
 *.pck
+*.zip
 
-# Local tools, temporary files, and archived builds
+# Local tools and temporary files
 Tools/
 Temp/
-Previous/
 
 # Python caches
 __pycache__/

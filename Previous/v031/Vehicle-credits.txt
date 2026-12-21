@@ -1,0 +1,20 @@
+MCV City | Vehicle credits
+
+Kamraz
+Adapted from "2020 Mazda 3 Hatchback" by OUTPISTON
+https://sketchfab.com/outpiston
+https://sketchfab.com/3d-models/2020-mazda-3-hatchback-0a12dda232354cf6bcf5854451842502
+Original and adapted vehicle asset licensed under Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International.
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+Changes include removal of badges and lettering, revised materials and paint,
+mesh grouping, scale and orientation, movable wheels, Kamraz lettering and local plates.
+Noncommercial use only under this license. Share adaptations of this asset under the same license.
+
+Autorikshaw - Indian Tuk Tuk by bhagathartworks
+https://sketchfab.com/bhagathartworks
+https://sketchfab.com/3d-models/autorikshaw-indian-tuk-tuk-5775d012693741008acff9dad410e92d
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Imported into Godot, scaled and positioned for traffic. Original textures retained.
+
+No affiliation with or endorsement by the original artists or vehicle manufacturers is implied.
