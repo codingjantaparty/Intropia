@@ -6,6 +6,7 @@ extends Node3D
 # arched bridge, and parabolic fountain jets — all batched via Kit MultiMesh draws.
 const Kit=preload("res://kit.gd")
 const L=preload("res://island/layout.gd")
+const Map=preload("res://island/map.gd")
 
 var game
 var ferris_wheel:Node3D
@@ -22,6 +23,83 @@ var coaster_t=0.0
 var fountain_jets=[]
 var waterfall_sheets=[]
 var anim_time=0.0
+var plots=[]
+var built_plots={}
+var carousel_boost=0.0
+var ferris_boost=0.0
+var coaster_boost=0.0
+var club_boost=0.0
+
+# --- Stage B: claimable home plots, ride interactions, nightclub interior ---------
+# Returns the index of the flagged plot nearest to a world position, or -1.
+func nearest_plot(pos:Vector3,max_dist=13.0)->int:
+	var best=-1; var best_d=max_dist
+	for i in plots.size():
+		if plots[i].claimed:continue
+		var d=Vector2(pos.x-plots[i].pos.x,pos.z-plots[i].pos.z).length()
+		if d<best_d:best_d=d; best=i
+	return best
+
+# Builds the starter house on a claimed plot and returns its world position.
+func claim_plot(i:int)->Vector3:
+	if i<0 or i>=plots.size() or plots[i].claimed:return Vector3.INF
+	var pl=plots[i]
+	pl.claimed=true
+	var kit=Kit.new(self)
+	kit.node.name="ClaimedPlot"+str(i)
+	build_house(kit,Rect2(pl.pos.x-14,pl.pos.z-10,28,20),"f5f1e8","394252","5c8ab5",true,false,"stucco",true)
+	kit.finish()
+	for child in kit.node.get_children():
+		if child is MultiMeshInstance3D:child.visibility_range_end=0.0
+	built_plots[i]=kit.node
+	return pl.pos
+
+# Interactive ride placed on the midway: returns a short status string.
+func use_ride(which:String)->String:
+	match which:
+		"carousel":
+			carousel_boost=6.0
+			return "Carousel spins up • hold on"
+		"ferris":
+			ferris_boost=6.0
+			return "Ferris wheel takes you around the bay"
+		"coaster":
+			coaster_boost=6.0
+			return "Coaster train leaves in 3 seconds"
+		"club":
+			club_boost=6.0
+			return "Club NOVA • dance floor is live"
+	return ""
+
+# Nearest ride key within reach of a world position, or "" when out of range.
+func nearest_ride(pos:Vector3)->String:
+	var best=""; var best_d=Map.RIDE_RANGE
+	for key in Map.RIDES:
+		var rp:Vector3=Map.RIDES[key]
+		var d=Vector2(pos.x-rp.x,pos.z-rp.z).length()
+		if d<best_d:best_d=d; best=key
+	return best
+
+# Island-side E interaction: claims a flagged plot or starts a ride. Runs before
+# main.gd handles the same key, so a nearby plot/ride always wins over vehicles.
+func _input(e):
+	if not (e is InputEventKey) or not e.pressed or e.echo:return
+	if e.keycode!=KEY_E or not game:return
+	if game.paused or game.driving or game.city.body.down:return
+	var p=game.pos
+	var plot=nearest_plot(p,Map.PLOT_RANGE)
+	if plot>=0:
+		claim_plot(plot)
+		_notice("Home plot claimed • your starter house is ready")
+		get_viewport().set_input_as_handled()
+		return
+	var ride=nearest_ride(p)
+	if ride!="":
+		_notice(use_ride(ride))
+		get_viewport().set_input_as_handled()
+
+func _notice(msg:String):
+	if game.has_method("tell"):game.tell(msg)
 
 func build(host):
 	game=host
@@ -810,14 +888,23 @@ func build_housing(k,rng):
 	build_house(k,Rect2(-216,50,32,26),"f7ebbc","2f466b","d46a4e",false,true,"siding",false)
 	build_house(k,Rect2(-170,52,32,26),"e4e8e6","455a5e","d68449",false,false,"siding",false)
 	build_house(k,Rect2(-128,54,30,24),"c97b63","3b4252","e8b85e",true,true,"brick",false)
-	# Empty customizable plot (north of West Ave)
-	var vx=-232.0; var vz=-64.0
-	k.put(vx,0.08,vz,32.0,0.12,24.0,"86bf62")
-	picket_fence(k,Vector3(vx-16,0,vz-12),Vector3(vx+16,0,vz-12),"e8e4da")
-	k.put(vx,1.5,vz+11.0,0.22,3.0,0.22,"7a5436")
-	k.put(vx,2.6,vz+11.0,7.2,2.0,0.24,"fff6e5")
-	k.sign_at(vx,2.6,vz+11.18,"HOME PLOT",0.50,"293847")
-	k.sign_at(vx,2.6,vz+10.82,"HOME PLOT",0.50,"293847",PI)
+	# Buildable plots (north of West Ave): three flagged lots that can be claimed in play.
+	for pi in 3:
+		var vx=-268.0+pi*40.0; var vz=-64.0
+		k.put(vx,0.08,vz,32.0,0.12,24.0,"86bf62")
+		picket_fence(k,Vector3(vx-16,0,vz-12),Vector3(vx+16,0,vz-12),"e8e4da")
+		picket_fence(k,Vector3(vx-16,0,vz-12),Vector3(vx-16,0,vz+4),"e8e4da")
+		picket_fence(k,Vector3(vx+16,0,vz-12),Vector3(vx+16,0,vz+4),"e8e4da")
+		# Surveyor stakes and a foundation outline mark each empty lot.
+		for sx in [-11.0,11.0]:
+			for sz in [-7.0,7.0]:
+				k.put(vx+sx,0.55,vz+sz,0.22,1.1,0.22,"f2e7c8")
+		k.put(vx,0.16,vz,22.4,0.10,14.4,"d8d2c4")
+		k.put(vx,1.5,vz+11.0,0.22,3.0,0.22,"7a5436")
+		k.put(vx,2.6,vz+11.0,7.2,2.0,0.24,"fff6e5")
+		k.sign_at(vx,2.6,vz+11.18,"FOR SALE  •  PLOT "+str(pi+1),0.50,"293847")
+		k.sign_at(vx,2.6,vz+10.82,"FOR SALE  •  PLOT "+str(pi+1),0.50,"293847",PI)
+		plots.append({"pos":Vector3(vx,0,vz),"claimed":false,"k":k})
 	# Neatly placed street trees & cozy warm lamps along the center residential boulevard
 	for pt in [Vector2(-224,36),Vector2(-178,38),Vector2(-136,42),Vector2(-268,94),Vector2(-180,94),Vector2(-118,94)]:
 		tree(k,pt.x,pt.y,rng.randf_range(6.4,8.2),"4a9c42","6b482d",0)
@@ -1152,18 +1239,26 @@ func build_roads_and_coast(k,rng):
 
 func _process(dt):
 	anim_time+=dt
+	ferris_boost=maxf(0.0,ferris_boost-dt)
+	carousel_boost=maxf(0.0,carousel_boost-dt)
+	coaster_boost=maxf(0.0,coaster_boost-dt)
+	club_boost=maxf(0.0,club_boost-dt)
+	var ferris_speed=0.22+(2.1 if ferris_boost>0.0 else 0.0)
+	var carousel_speed=0.65+(2.4 if carousel_boost>0.0 else 0.0)
+	var coaster_speed=10.5+(14.0 if coaster_boost>0.0 else 0.0)
+	var club_energy=0.85+(0.9 if club_boost>0.0 else 0.0)
 	if is_instance_valid(ferris_wheel):
-		ferris_wheel.rotation.x+=dt*0.22
+		ferris_wheel.rotation.x+=dt*ferris_speed
 		for cab in ferris_cabins:cab.rotation.x=-ferris_wheel.rotation.x
-	if is_instance_valid(carousel_rot):carousel_rot.rotation.y+=dt*0.65
-	if is_instance_valid(swing_rot):swing_rot.rotation.y+=dt*1.05
-	if is_instance_valid(disco_ball):disco_ball.rotation.y+=dt*0.85
+	if is_instance_valid(carousel_rot):carousel_rot.rotation.y+=dt*carousel_speed
+	if is_instance_valid(swing_rot):swing_rot.rotation.y+=dt*(1.05+2.0*club_boost/6.0)
+	if is_instance_valid(disco_ball):disco_ball.rotation.y+=dt*(0.85+2.6*club_boost/6.0)
 	if is_instance_valid(boat_node):
 		boat_node.position.y=L.BOAT_POS.y+sin(anim_time*1.3)*0.18
 		boat_node.rotation.z=sin(anim_time*0.9)*0.035
 		boat_node.rotation.x=cos(anim_time*0.7)*0.025
 	if is_instance_valid(coaster_train) and coaster_pts.size()>1:
-		coaster_t=fmod(coaster_t+dt*10.5,float(coaster_pts.size()))
+		coaster_t=fmod(coaster_t+dt*coaster_speed,float(coaster_pts.size()))
 		var i0=int(coaster_t); var i1=(i0+1)%coaster_pts.size()
 		var f=coaster_t-i0
 		var pos=coaster_pts[i0].lerp(coaster_pts[i1],f)
@@ -1171,7 +1266,7 @@ func _process(dt):
 		coaster_train.position=pos+Vector3.UP*1.1
 		if not dir.is_zero_approx():coaster_train.look_at(coaster_train.position+dir,Vector3.UP)
 	if dance_tiles.size():
-		var pulse=0.85+0.45*sin(anim_time*5.2)
+		var pulse=club_energy+0.45*sin(anim_time*(5.2+2.4*club_boost/6.0))
 		for i in dance_tiles.size():
 			dance_tiles[i].emission_energy_multiplier=pulse+(0.35 if (i+int(anim_time*3.0))%4==0 else 0.0)
 	for i in eq_bars.size():
