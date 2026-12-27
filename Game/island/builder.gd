@@ -178,6 +178,7 @@ func build(host):
 	build_shops(k_shop,rng)
 	build_relax_zone(k_relax,rng)
 	build_roads_and_coast(k_env,rng)
+	build_walkway_detail(k_env,rng)
 
 	for kit in [k_env,k_plaza,k_park,k_amuse,k_house,k_club,k_pool,k_shop,k_relax]:
 		kit.finish()
@@ -1313,6 +1314,33 @@ func build_roads_and_coast(k,rng):
 			rock(k,p2.x,p2.y,rng.randf_range(1.2,2.4),"8f887e")
 		else:
 			bush(k,p2.x,p2.y,rng.randf_range(1.0,1.5),"3f7f38")
+
+# Stage D: pedestrian-path furniture spread evenly along every walking trail.
+func build_walkway_detail(k,rng):
+	for tr in L.TRAILS:
+		var a:Vector2=tr[0]
+		var b:Vector2=tr[1]
+		var seg=b-a
+		var length=seg.length()
+		if length<6.0:continue
+		var dir=seg/length
+		var normal=Vector2(-dir.y,dir.x)
+		var steps=maxi(1,int(length/17.0))
+		for s in range(steps+1):
+			var t=(float(s)+0.5)/float(steps+1)
+			var base=a+seg*t
+			var yaw=atan2(-dir.x,-dir.y)
+			var kind=s%3
+			if kind==0:
+				var p=base+normal*3.1
+				if L.island_sdf(p)<-6.0:bench(k,p.x,p.y,yaw)
+			elif kind==1:
+				var p2=base-normal*2.6
+				if L.island_sdf(p2)<-6.0:
+					litter_bin(k,p2.x,p2.y,"5d6a5c")
+			else:
+				var p3=base+normal*2.9
+				if L.island_sdf(p3)<-6.0:lamp_post(k,p3.x,p3.y,s%2==0)
 
 func _process(dt):
 	anim_time+=dt
