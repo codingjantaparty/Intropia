@@ -398,6 +398,35 @@ func lamp_post(k,x,z,real_light=false):
 	if real_light and game.cycle:
 		game.cycle.add_lamp(self,Vector3(x,4.90,z))
 
+# Ride entrance: ticket gate, turnstile and lit marquee, with a short queue rail.
+func ride_gate(k,x,z,yaw,label,c1="e64b4b",c2="ffd154"):
+	k.frame=Transform3D(Basis(Vector3.UP,yaw),Vector3(x,0,z))
+	k.put(0,0.09,0,5.2,0.18,4.2,"d6cdbd")                     # gate apron
+	for sx in [-2.4,2.4]:                                      # gate pillars
+		k.put(sx,1.65,0,0.36,3.3,0.36,c1)
+		k.put(sx,3.36,0,0.52,0.24,0.52,c2,"lit")
+	k.put(0,3.05,0,4.9,0.55,0.5,c1)                            # marquee beam
+	k.put(0,3.05,0.28,4.1,0.34,0.10,c2,"lit")
+	k.sign_at(0,3.05,0.36,label,0.60,"fff3cf")
+	# Turnstile arms at the entry line.
+	for i in 3:
+		k.bar(Vector3(0,1.02,0),Vector3(0,1.02,0).rotated(Vector3.UP,i*TAU/3.0)*1.0+Vector3(0,1.02,0),0.075,"9aa4b2")
+	k.put(0,1.02,0,0.30,0.90,0.30,"5c646f","round")
+	# Serpentine queue: paired posts joined by rope on the approach side.
+	for q in 5:
+		var qz=1.9+q*1.5
+		for sx2 in [-1.9,1.9]:
+			k.put(sx2,0.62,qz,0.14,1.24,0.14,"e2d8c6","round")
+			k.put(sx2,1.30,qz,0.26,0.16,0.26,c2,"lit")
+		k.bar(Vector3(-1.9,1.14,qz),Vector3(1.9,1.14,qz),0.045,"c2479e" if q%2==0 else "48c6f0")
+	k.frame=Transform3D.IDENTITY
+
+# Warm lit bollard used to line promenades and decks after dark.
+func lit_bollard(k,x,z,col="ffe7a8"):
+	k.put(x,0.34,z,0.30,0.68,0.30,"3a4048","round")
+	k.put(x,0.72,z,0.40,0.16,0.40,"2e343c","round")
+	k.put(x,0.86,z,0.30,0.24,0.30,col,"lit")
+
 func rock(k,x,z,s=2.0,col="7f7e78"):
 	k.put(x,s*0.30,z,s*1.55,s*0.72,s*1.28,col,"orb")
 	k.put(x+s*0.48,s*0.20,z-s*0.32,s*0.95,s*0.50,s*0.92,shade_hex(col,-0.10),"orb")
@@ -809,6 +838,11 @@ func build_amusement_park(k,rng):
 		sk.put(p2.x,p2.y,p2.z,1.3,0.85,1.3,cab_cols[i%cab_cols.size()])
 	sk.finish()
 
+	# Ticket gates on each attraction approach, angled to face the midway spine.
+	ride_gate(k,112.0,-76.0,-0.62,"CAROUSEL","e64b4b","ffd154")
+	ride_gate(k,212.0,-132.0,-0.52,"FERRIS WHEEL","2f7fd4","9fe6ff")
+	ride_gate(k,86.0,-142.0,0.55,"SWING TOWER","8a3fb8","f0a6ff")
+	ride_gate(k,110.0,-186.0,0.10,"ROLLER COASTER","d94141","ffd979")
 	for pt in [Vector2(104,-74),Vector2(168,-132),Vector2(184,-86),Vector2(98,-126)]:
 		bench(k,pt.x,pt.y,rng.randf_range(0,TAU))
 	# Midway seating, bins and festoon lighting joining the entrance arch to the carousel.
@@ -1186,6 +1220,10 @@ func build_shops(k,rng):
 		bench(k,pt2.x+9.0,pt2.y,PI)
 	string_lights(k,Vector3(-18,0,186),Vector3(18,0,186),4.6)
 	string_lights(k,Vector3(-18,0,224),Vector3(18,0,224),4.6)
+	# Night lighting along both shop-street verges.
+	for pz3 in range(140,262,12):
+		lit_bollard(k,-19.2,float(pz3))
+		lit_bollard(k,19.2,float(pz3),"d9e6ff")
 	lamp_post(k,-24,158,true)
 	lamp_post(k,24,158,true)
 	lamp_post(k,0,248,false)
@@ -1247,6 +1285,12 @@ func build_relax_zone(k,rng):
 	bench(k,262,244,-PI/2,"c9986a","4a3322")
 	lamp_post(k,178,236,true)
 	lamp_post(k,236,232,false)
+	# Boardwalk night lighting: bollards trace the water edge of the timber deck.
+	for bx in range(146,278,13):
+		lit_bollard(k,float(bx),266.0,"ffe0a8")
+	for bz in range(230,268,13):
+		lit_bollard(k,140.0,float(bz),"ffe0a8")
+		lit_bollard(k,272.0,float(bz),"d9e6ff")
 
 # --- 9. Roadside streetlights, coastal rocks & outer perimeter trees ---
 func build_roads_and_coast(k,rng):
@@ -1298,6 +1342,23 @@ func build_roads_and_coast(k,rng):
 		elif i%4==3:
 			if sandy:palm(k,pos.x*0.975,pos.y*0.975,rng.randf_range(7.4,10.0))
 			else:rock(k,pos.x,pos.y,rng.randf_range(1.4,2.6),"8a857c")
+
+	# --- Night lighting: lit bollards mark the promenade edge after dark.
+	for i in 64:
+		if i%2==1:continue
+		var ang=float(i)/64.0*TAU
+		var dir=Vector2(cos(ang),sin(ang))
+		var shore_r=edges[i][1]
+		var prom=shore_r-9.6
+		if prom<232.0:continue
+		var pos=dir*prom
+		if L.DOCK_RECT.grow(4.0).has_point(pos):continue
+		if absf(pos.x)<16.0 and pos.y>0.0:continue
+		if absf(pos.x+118.0)<12.0 and pos.y>100.0:continue
+		if absf(pos.x-118.0)<12.0 and pos.y>100.0:continue
+		if L.island_sdf(pos)>-3.0:continue
+		lit_bollard(k,pos.x,pos.y,"ffe7a8" if pos.y>0.0 else "d9e6ff")
+		if game.cycle:game.cycle.add_lamp(self,Vector3(pos.x,0.9,pos.y))
 
 	# --- Extra inner rock shelf on the north and west coast for variety.
 	for i in 24:
