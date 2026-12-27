@@ -40,19 +40,65 @@ func nearest_plot(pos:Vector3,max_dist=13.0)->int:
 		if d<best_d:best_d=d; best=i
 	return best
 
-# Builds the starter house on a claimed plot and returns its world position.
-func claim_plot(i:int)->Vector3:
-	if i<0 or i>=plots.size() or plots[i].claimed:return Vector3.INF
+# Four owner-selectable house styles cycled with E after a plot is claimed.
+const HOUSE_STYLES=[
+	{"name":"Coastal Villa","wall":"f5f1e8","roof":"394252","accent":"5c8ab5","two":true,"pitched":false,"tex":"stucco"},
+	{"name":"Garden Cottage","wall":"e8efe6","roof":"4f7358","accent":"3f6e5b","two":false,"pitched":true,"tex":"siding"},
+	{"name":"Sunset Bungalow","wall":"ebd9bf","roof":"6b4f3d","accent":"385a64","two":false,"pitched":false,"tex":"stucco"},
+	{"name":"Brick Townhouse","wall":"c97b63","roof":"3b4252","accent":"e8b85e","two":true,"pitched":true,"tex":"brick"},
+]
+
+# Nearest claimed plot within reach, used to cycle its house style.
+func nearest_owned_plot(pos:Vector3,max_dist=13.0)->int:
+	var best=-1; var best_d=max_dist
+	for i in plots.size():
+		if not plots[i].claimed:continue
+		var d=Vector2(pos.x-plots[i].pos.x,pos.z-plots[i].pos.z).length()
+		if d<best_d:best_d=d; best=i
+	return best
+
+func _build_plot_house(i:int,style:int):
 	var pl=plots[i]
-	pl.claimed=true
+	if built_plots.has(i) and is_instance_valid(built_plots[i]):
+		built_plots[i].queue_free()
+	var st=HOUSE_STYLES[style%HOUSE_STYLES.size()]
 	var kit=Kit.new(self)
 	kit.node.name="ClaimedPlot"+str(i)
-	build_house(kit,Rect2(pl.pos.x-14,pl.pos.z-10,28,20),"f5f1e8","394252","5c8ab5",true,false,"stucco",true)
+	build_house(kit,Rect2(pl.pos.x-14,pl.pos.z-10,28,20),st.wall,st.roof,st.accent,st.two,st.pitched,st.tex,true)
+	_plot_garden(kit,pl)
 	kit.finish()
 	for child in kit.node.get_children():
 		if child is MultiMeshInstance3D:child.visibility_range_end=0.0
 	built_plots[i]=kit.node
+
+# Garden furniture placed around a claimed plot so it reads as a lived-in home.
+func _plot_garden(k,pl):
+	var c=pl.pos
+	k.put(c.x,0.10,c.z-9.4,25.0,0.16,4.6,"c9c3b5")            # driveway apron
+	k.put(c.x-9.0,0.14,c.z-9.4,3.0,0.18,4.2,"b7b1a3")          # car pad
+	cafe_table(k,c.x+9.6,c.z+6.4,0.6)
+	bench(k,c.x-9.8,c.z+6.0,PI/2,"b98a5c","4b3b2c")
+	litter_bin(k,c.x+12.4,c.z+2.0)
+	flowerbed(k,c.x-6.0,c.z+8.2,4.0,2.0,"f78fb3","ffd452")
+	for sx in [-12.0,12.0]:
+		tree(k,c.x+sx,c.z+7.4,6.4,"4ea142","6b482d",0)
+	lamp_post(k,c.x-13.0,c.z+2.0,false)
+
+# Builds the starter house on a claimed plot and returns its world position.
+func claim_plot(i:int,style:int=0)->Vector3:
+	if i<0 or i>=plots.size() or plots[i].claimed:return Vector3.INF
+	var pl=plots[i]
+	pl.claimed=true
+	pl.style=style
+	_build_plot_house(i,style)
 	return pl.pos
+
+# Cycles a claimed plot through the available house styles; returns its name.
+func cycle_house_style(i:int)->String:
+	if i<0 or i>=plots.size() or not plots[i].claimed:return ""
+	plots[i].style=(int(plots[i].style)+1)%HOUSE_STYLES.size()
+	_build_plot_house(i,plots[i].style)
+	return HOUSE_STYLES[plots[i].style].name
 
 # Interactive ride placed on the midway: returns a short status string.
 func use_ride(which:String)->String:
@@ -90,7 +136,14 @@ func _input(e):
 	var plot=nearest_plot(p,Map.PLOT_RANGE)
 	if plot>=0:
 		claim_plot(plot)
-		_notice("Home plot claimed • your starter house is ready")
+		_notice("Home plot claimed • "+HOUSE_STYLES[0].name+" built • press E to restyle")
+		get_viewport().set_input_as_handled()
+		return
+	# An owned plot swaps to the next house style on each press.
+	var owned=nearest_owned_plot(p,Map.PLOT_RANGE)
+	if owned>=0:
+		var label=cycle_house_style(owned)
+		_notice("House restyled • "+label)
 		get_viewport().set_input_as_handled()
 		return
 	var ride=nearest_ride(p)
@@ -904,7 +957,7 @@ func build_housing(k,rng):
 		k.put(vx,2.6,vz+11.0,7.2,2.0,0.24,"fff6e5")
 		k.sign_at(vx,2.6,vz+11.18,"FOR SALE  •  PLOT "+str(pi+1),0.50,"293847")
 		k.sign_at(vx,2.6,vz+10.82,"FOR SALE  •  PLOT "+str(pi+1),0.50,"293847",PI)
-		plots.append({"pos":Vector3(vx,0,vz),"claimed":false,"k":k})
+		plots.append({"pos":Vector3(vx,0,vz),"claimed":false,"style":0})
 	# Neatly placed street trees & cozy warm lamps along the center residential boulevard
 	for pt in [Vector2(-224,36),Vector2(-178,38),Vector2(-136,42),Vector2(-268,94),Vector2(-180,94),Vector2(-118,94)]:
 		tree(k,pt.x,pt.y,rng.randf_range(6.4,8.2),"4a9c42","6b482d",0)
