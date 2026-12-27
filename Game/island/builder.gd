@@ -986,16 +986,40 @@ func build_nightclub(k,rng):
 		bar.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(bar)
 		eq_bars.append(bar)
-	# Bar counter + backlit bottle shelf
+	# Bar counter + backlit bottle shelf + stools
 	k.put(190,0.9,2,28,1.8,4,"332454")
 	k.put(190,1.85,2,28.4,0.2,4.4,"48e0ff","lit")
 	k.put(190,4.2,-1.6,24,3.4,0.6,"2a1c47")
 	k.put(190,4.2,-1.2,22,2.4,0.2,"f078ff","lit")
+	# Bottle row on the backlit shelf.
+	for bi in 12:
+		var bx=179.0+bi*2.0
+		k.put(bx,4.85,-1.25,0.30,0.9,0.30,"ffd166" if bi%3==0 else ("7cf0ff" if bi%3==1 else "ff8ad8"),"round")
+	# Bar stools facing the counter.
+	for si in 9:
+		var sx2=178.0+si*3.0
+		k.put(sx2,0.62,4.6,0.72,0.10,0.72,"e64cff","round")
+		k.put(sx2,0.30,4.6,0.16,0.62,0.16,"cfc6e6","round")
+		k.put(sx2,0.08,4.6,0.62,0.08,0.62,"8a7cb8","round")
 	for i in 6:k.put(178+i*4.6,0.55,6.2,0.85,1.1,0.85,"e64cff","round")
 	for vx in [178.0,202.0,224.0]:
 		k.put(vx,0.55,64,12.0,1.1,2.8,"6e268c")
 		k.put(vx,1.15,65.2,12.0,1.2,0.7,"9632bf")
 		k.put(vx,0.55,59.5,5.0,0.8,2.4,"3e2e66")
+		# VIP booth table, bottle bucket and glowing centrepiece.
+		k.put(vx,0.95,61.4,3.6,0.16,1.9,"c9a6ef","round")
+		k.put(vx,0.48,61.4,0.42,0.96,0.42,"7a63b8","round")
+		k.put(vx+1.5,1.22,61.4,0.42,0.62,0.42,"ffd166","round")
+		k.put(vx-1.2,1.30,61.4,0.55,0.55,0.55,"ff6ad5","lamp")
+	# Queue rope posts at the door plus wall-wash neon strips.
+	for qz in [30.0,33.0,39.0,42.0]:
+		k.put(146.6+1.2,0.55,qz,0.14,1.1,0.14,"d9cdf5","round")
+		k.put(146.6+1.2,1.15,qz,0.30,0.16,0.30,"ffd154","round")
+		k.bar(Vector3(147.8,0.95,30.0),Vector3(147.8,0.95,33.0),0.045,"c2479e")
+		k.bar(Vector3(147.8,0.95,39.0),Vector3(147.8,0.95,42.0),0.045,"48c6f0")
+	for nz in [20.0,52.0]:
+		k.put(153.2,8.4,nz,0.30,9.2,0.30,"f054ff","lit")
+		k.put(153.2,3.2,nz+6.0,0.30,4.0,0.30,"48e0ff","lit")
 	for lz in [14.0,36.0,58.0]:
 		k.put(198,12.8,lz,56.0,0.35,0.6,"c95eff" if lz!=36.0 else "48e5ff","lit")
 	if game.cycle:game.cycle.add_lamp(self,Vector3(196,12.0,36))
