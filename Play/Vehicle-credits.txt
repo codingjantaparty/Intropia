@@ -1,18 +1,20 @@
-MCV City | Vehicle credits
+Intropia | Vehicle credits
 
 Kamraz
-Adapted by MCV from RahulD's vehicle model (https://sketchfab.com/rahuld)
+Adapted for Intropia from RahulD's vehicle model (https://sketchfab.com/rahuld)
 Source https://skfb.ly/oGq76
 Creative Commons Attribution 4.0 International
 https://creativecommons.org/licenses/by/4.0/
 Changes include removal of badges, lettering and original texture maps,
 custom paint, wheels, trim, plates and lighting, rescaling and animated parts.
 
-Autorikshaw - Indian Tuk Tuk by bhagathartworks
-https://sketchfab.com/bhagathartworks
-https://sketchfab.com/3d-models/autorikshaw-indian-tuk-tuk-5775d012693741008acff9dad410e92d
+Taxi 2
+Adapted for Intropia from solid3DDD's vehicle model (https://sketchfab.com/solid3ddd)
+https://sketchfab.com/3d-models/taxi-2-0b5310fbf2c14b3e807c63f2ee1ca7bf
+https://skfb.ly/oCtSB
 Creative Commons Attribution 4.0 International
 https://creativecommons.org/licenses/by/4.0/
-Imported into Godot, scaled and positioned for traffic. Original textures retained.
+Changes include recentering, mirroring for right-hand drive (preserving roof sign orientation),
+splitting body and wheel nodes, material renaming for lighting integration, and glass transparency.
 
 No affiliation with or endorsement by the original artists or vehicle manufacturers is implied.

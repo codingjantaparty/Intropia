@@ -139,8 +139,10 @@ func dispatch(unit):
 	if g.driving and g.car==self:return
 	if not g.driving and g.car==self:g.select_vehicle(g.fleet[0])
 	var road=bus.heat.last_seen
-	var x=roundf(road.x/52)*52
-	var z=roundf(road.z/52)*52
+	var x=0. if absf(road.x)<60 else (-118. if road.x<0 else 118.)
+	var z=108.
+	for street in [-180.,-90.,0.,108.,200.]:
+		if absf(street-road.z)<absf(z-road.z):z=street
 	var along_z=absf(road.x-x)<absf(road.z-z)
 	var axis=Vector3.BACK if along_z else Vector3.RIGHT
 	corner=null

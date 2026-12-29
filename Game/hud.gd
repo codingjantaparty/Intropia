@@ -2,6 +2,17 @@ extends Control
 var game
 var font=SystemFont.new()
 var title=SystemFont.new()
+var guide_pinned=false
+var guide_until=0
+var last_guide_mode=""
+var _cached_guide_items=[]
+var _next_guide_check=0
+var _styles={}
+var _radar_unit=PackedVector2Array()
+var _radar_ring=PackedVector2Array()
+var _radar_uv=PackedVector2Array()
+var _radar_color=PackedColorArray([Color.WHITE])
+var _arrow_poly=PackedVector2Array([Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO])
 const DARK=Color("171426eb")
 const GOLD=Color("ffcd58")
 const MINT=Color("58efdb")
@@ -15,30 +26,126 @@ func _ready():
 	title.font_weight=900
 	title.font_italic=true
 	mouse_filter=MOUSE_FILTER_IGNORE
+	guide_until=Time.get_ticks_msec()+5000
+	_radar_unit.resize(64)
+	_radar_ring.resize(64)
+	_radar_uv.resize(64)
+	for i in 64:
+		_radar_unit[i]=Vector2.RIGHT.rotated(i*TAU/64.0)*90.0
+
+func toggle_guide():
+	if guide_showing() and guide_pinned:
+		guide_pinned=false
+		guide_until=0
+	elif guide_showing() and not guide_pinned:
+		guide_pinned=false
+		guide_until=0
+	else:
+		guide_pinned=true
+		guide_until=0
+
+func guide_alpha():
+	if guide_pinned:return 1.0
+	var left=guide_until-Time.get_ticks_msec()
+	if left<=0:return 0.0
+	return clampf(left/450.0,0.0,1.0)
+
+func guide_showing():
+	return guide_alpha()>0.01
+
+func guide_items(g):
+	var items=[]
+	if g.social:
+		items=g.social.guide_items()
+	elif g.driving:
+		items=[["WASD","Drive"],["SPACE","Brake"],["H","Horn"],["E","Exit"],["R","Reset"]]
+	else:
+		var entry="Vehicle"
+		var nearby=g.nearest_vehicle()
+		if nearby:entry="Taxi" if nearby.get_meta("taxi",false) else "Car"
+		items=[["WASD","Move"],["SHIFT","Sprint"],["SPACE","Jump"],["Z","Dance"],["C","Sit"],["B","Emotes"],["E",entry],["R","Reset"]]
+	return items
+
+func draw_corner_guide(g,h):
+	var now=Time.get_ticks_msec()
+	if now>=_next_guide_check or _cached_guide_items.is_empty():
+		_next_guide_check=now+150
+		_cached_guide_items=guide_items(g)
+		var mode=str(_cached_guide_items)
+		if mode!=last_guide_mode:
+			last_guide_mode=mode
+			if not guide_pinned:guide_until=now+5000
+	var items=_cached_guide_items
+	if items.is_empty():return
+	var alpha=guide_alpha()
+	if alpha<=0.01:
+		panel(18,h-48,92,30,Color(DARK.r,DARK.g,DARK.b,0.78))
+		text(30,h-28,"F1  Keys",13,MINT)
+		return
+	var row_h=23
+	var pad_top=30
+	var box_w=162
+	var box_h=pad_top+items.size()*row_h+10
+	var x=18
+	var y=h-18-box_h
+	panel(x,y,box_w,box_h,Color(DARK.r,DARK.g,DARK.b,DARK.a*alpha))
+	text(x+12,y+20,"KEYS",12,Color(GOLD.r,GOLD.g,GOLD.b,alpha))
+	text(x+box_w-34,y+20,"F1",11,Color(MINT.r,MINT.g,MINT.b,alpha))
+	for i in items.size():
+		var ry=y+pad_top+14+i*row_h
+		text(x+12,ry,items[i][0],13,Color(MINT.r,MINT.g,MINT.b,alpha))
+		text(x+68,ry,items[i][1],13,Color(WHITE.r,WHITE.g,WHITE.b,alpha))
 
 func text(x,y,s,h=16,c=WHITE,heavy=false):
 	draw_string(title if heavy else font,Vector2(x,y),s,HORIZONTAL_ALIGNMENT_LEFT,-1,h,c)
 
 func panel(x,y,w,h,c=DARK):
-	var style=StyleBoxFlat.new()
-	style.bg_color=c
-	style.set_corner_radius_all(9)
+	var key=c.to_rgba32()
+	var style=_styles.get(key)
+	if style==null:
+		style=StyleBoxFlat.new()
+		style.bg_color=c
+		style.set_corner_radius_all(9)
+		_styles[key]=style
 	draw_style_box(style,Rect2(x,y,w,h))
 
+const Island=preload("res://island/map.gd")
 func radar(g):
 	var center=Vector2(122,118)
-	draw_circle(center,92,DARK)
+	var here=Vector2(g.pos.x,g.pos.z)
+	var scale_m=.44 if not g.driving else .34
+	var map_span=Island.Layout.MAP_SPAN
+	var inv_scale=1.0/(scale_m*map_span)
+	var uv_base=here/map_span+Vector2(0.5,0.5)
+	for i in 64:
+		var p=_radar_unit[i]
+		_radar_ring[i]=center+p
+		_radar_uv[i]=uv_base+p*inv_scale
+	draw_circle(center,93,DARK)
+	if Island.radar:draw_polygon(_radar_ring,_radar_color,_radar_uv,Island.radar)
 	draw_circle(center,91,WHITE,false,2.5,true)
-	for off in [-62,0,62]:
-		draw_line(center+Vector2(-68,off),center+Vector2(68,off),Color("564960"),13)
-		draw_line(center+Vector2(off,-68),center+Vector2(off,68),Color("564960"),13)
-	if not g.driving:draw_circle(center+Vector2(g.car.position.x,g.car.position.z)*1.19,5,MINT)
-	var origin=center+Vector2(g.pos.x,g.pos.z)*1.19
+	var places=g.social.net.places if g.social else g.hangouts
+	if places:
+		for spot in places.spots:
+			var sp=spot.pos
+			var delta=((sp if sp is Vector2 else Vector2(sp.x,sp.z))-here)*scale_m
+			if delta.length_squared()>7056:continue
+			draw_circle(center+delta,5.2,DARK)
+			draw_circle(center+delta,3.8,spot.color)
+	if not g.driving:
+		var delta=(Vector2(g.car.position.x,g.car.position.z)-here)*scale_m
+		draw_circle(center+delta.limit_length(84),4.7,MINT)
 	var d=Vector2(-sin(g.yaw),-cos(g.yaw))
-	draw_colored_polygon(PackedVector2Array([origin+11*d,origin-8*d+d.orthogonal()*7,origin-4*d,origin-8*d-d.orthogonal()*7]),Color.WHITE)
-	text(center.x-5,center.y-72,"N",12)
-	panel(center.x-67,center.y+97,134,30)
-	draw_string(title,center+Vector2(-67,118),"GULABPUR",HORIZONTAL_ALIGNMENT_CENTER,134,15,MINT)
+	var orth=d.orthogonal()*7.0
+	_arrow_poly[0]=center+11*d
+	_arrow_poly[1]=center-8*d+orth
+	_arrow_poly[2]=center-4*d
+	_arrow_poly[3]=center-8*d-orth
+	draw_colored_polygon(_arrow_poly,Color.WHITE)
+	text(center.x+17,center.y-70,"N",12)
+	panel(center.x-88,center.y+97,176,48)
+	draw_string(title,center+Vector2(-67,118),"SOCIAL TOWN",HORIZONTAL_ALIGNMENT_CENTER,134,15,MINT)
+	draw_string(font,center+Vector2(-86,137),Island.location(g.pos),HORIZONTAL_ALIGNMENT_CENTER,172,14,WHITE)
 
 func _draw():
 	var g=game
@@ -83,7 +190,7 @@ func _draw():
 		if heat.hidden>0:line+="    %.1fs"%(heat.cooldown()-heat.hidden)
 		if heat.cornered>0:line="X   Surrender  /  Move away"
 		text(w-249,193,line,16,PINK if heat.hidden==0 or sin(g.elapsed*9)>0 else GOLD,true)
-	panel(w-268,26,238,134)
+	panel(w-268,26,238,126)
 	var left=w-249
 	text(left,61,g.cycle.clock_text(),28,WHITE,true)
 	text(w-133,57,g.cycle.period(),14,GOLD)
@@ -94,19 +201,17 @@ func _draw():
 	draw_rect(Rect2(left+28,78,133,10),Color("504059"))
 	draw_rect(Rect2(left+28,78,133*g.health/100.0,10),PINK if g.health>25 else Color("ff542e"))
 	text(left+171,88,str(ceili(g.health)),15)
-	draw_rect(Rect2(left+28,96,133,5),Color("504059"))
-	draw_rect(Rect2(left+28,96,133*g.city.body.stamina/g.city.cfg.staminaMax,5),MINT)
-	if not g.driving and g.pos.distance_to(g.city.stall.point)<=g.city.cfg.chaiRange:text(w/2-96,h-180,"E   CHAI   Rs %d"%g.city.cfg.chaiCost,17,MINT)
-	text(left,124,"₹ "+str(g.cash),17,MINT)
-	text(w-134,124,str(int(Engine.get_frames_per_second()))+" FPS",14)
-	text(left,147,["LOW","MEDIUM","HIGH"][g.quality]+"    /    F2   GRAPHICS",12)
+	if not g.driving and not (g.social and (g.social.busy() or g.social.nearby)) and g.pos.distance_to(g.city.stall.point)<=g.city.cfg.chaiRange:text(w/2-96,h-180,"E   CHAI   Rs %d"%g.city.cfg.chaiCost,17,MINT)
+	text(left,116,"₹ "+str(g.cash),17,MINT)
+	text(w-134,116,str(int(Engine.get_frames_per_second()))+" FPS",14)
+	text(left,139,["LOW","MEDIUM","HIGH"][g.quality]+"    /    F2   GRAPHICS",12)
 	radar(g)
-	if not g.driving:weapons(g.combat,w,h)
+	if not g.driving and not (g.social and (g.social.busy() or g.social.menu or g.social.player_menu or g.social.field.visible)):weapons(g.combat,w,h)
 	if g.driving:
 		var condition=g.city.damage[g.car]
 		panel(w-220,h-199,190,139)
 		text(w-201,h-177,"Vehicle HP   %d / %d"%[ceili(condition.hp),condition.max_hp],14,MINT if condition.tier<2 else GOLD)
-		text(w-201,h-150,("PATROL" if g.car==g.city.population.patrol else ("K A M R A Z" if g.chassis else "AUTO-RICKSHAW")),13,MINT)
+		text(w-201,h-150,("PATROL" if g.car==g.city.population.patrol else ("TAXI" if g.car.get_meta("taxi",false) else "K A M R A Z")),13,MINT)
 		text(w-202,h-97,"%03d" % abs(g.speed*3.6),44,WHITE,true)
 		text(w-91,h-98,"KM/H",14,GOLD)
 		draw_rect(Rect2(w-201,h-83,151,6),Color("584051"))
@@ -120,30 +225,55 @@ func _draw():
 		elif condition.stall_seconds>0:text(w/2-118,h-188,"Restarting   %.1fs"%condition.stall_seconds,20,GOLD,true)
 		elif condition.stalled or condition.engine_dead:text(w/2-138,h-188,"Engine disabled    E   Exit",20,GOLD,true)
 		elif condition.fire>0:text(w/2-122,h-188,"E   BAIL OUT    %.1fs"%g.city.damage[g.car].fire,22,GOLD,true)
-	var entry="Vehicle"
-	if not g.driving:
-		var nearby=g.nearest_vehicle()
-		if nearby:entry="Car" if nearby.has_node("Body") else "Auto"
-	var guide="WASD   Drive      SPACE   Brake      H   Horn      E   Exit      R   Reset" if g.driving else "WASD   Move      SHIFT   Sprint      SPACE   Jump      E   %s      R   Reset" % entry
-	panel(w/2-298,h-64,596,42)
-	text(w/2-278,h-37,guide,15)
+	if not (g.social and g.social.field.visible):
+		draw_corner_guide(g,h)
+	if not g.social and g.solo_menu and not g.paused and not g.driving:
+		var ex=w*.5-208
+		panel(ex,121,416,256)
+		text(ex+22,158,"QUICK EMOTES",20,GOLD,true)
+		for i in g.EMOTE_NAMES.size():
+			var card_x=ex+20+(i%2)*192
+			var card_y=176+floori(i*.5)*48
+			panel(card_x,card_y,181,40,Color("32374d"))
+			text(card_x+14,card_y+26,str(i+1),16,MINT,true)
+			text(card_x+52,card_y+26,g.EMOTE_NAMES[i],17)
+		text(ex+22,348,"Z  Dance    C  Sit    B  Close    Click / 1-6",14,MINT)
 	if g.notice_time>0:
-		panel(w/2-213,h-178,426,45)
-		text(w/2-194,h-149,g.notice,17,GOLD)
+		panel(w/2-213,h-138,426,45)
+		text(w/2-194,h-109,g.notice,17,GOLD)
 	var bill=g.city.respawn
 	if bill.mode!="":
 		draw_rect(Rect2(Vector2.ZERO,size),Color(.055,.04,.1,minf(1,bill.fade*2)))
 		text(w/2-116,h/2,bill.mode,52,PINK,true)
 		text(w/2-175,h/2+49,"%s   Rs %d"%[g.city.cfg.messages[bill.mode],bill.fee],18,GOLD)
+	if g.room and g.room.running:
+		panel(w*.5-185,21,370,36)
+		text(w*.5-165,45,"ONLINE    %d / %d      %s       TAB   Players"%[g.room.members.size(),g.room.max_players if g.room.online else g.room.LIMIT,g.room.latency(g.room.me)],15,MINT)
+		if g.social:g.social.draw(self,w,h)
+		if Input.is_key_pressed(KEY_TAB) and not g.paused:
+			panel(w*.5-322,69,644,404)
+			text(w*.5-298,105,g.room.title,23,GOLD,true)
+			var i=0
+			for id in g.room.members:
+				var p=g.room.members[id]
+				var tag_mark="  *" if id==g.room.me else ("  [BLOCKED]" if g.room.safety.is_blocked(id) else ("  [MUTED]" if g.room.voice.is_peer_muted(id) else ""))
+				var x=w*.5-298+floori(i*.1)*307
+				var y=147+(i%10)*31
+				draw_string(font,Vector2(x,y),("HOST   " if id==g.room.host_id else "%02d   "%(p.slot+1))+p.nick+tag_mark,HORIZONTAL_ALIGNMENT_LEFT,216,16,PINK if g.room.safety.is_blocked(id) else (MINT if id==g.room.me else WHITE))
+				text(x+222,y,g.room.latency(id),14,MINT)
+				i+=1
 	if g.paused:
 		draw_rect(Rect2(Vector2.ZERO,size),Color("19152aaa"))
 		panel(w/2-238,h/2-160,476,320)
-		text(w/2-205,h/2-97,"EVENING SHIFT",31,GOLD,true)
+		text(w/2-205,h/2-97,ProjectSettings.get_setting("application/config/name").to_upper(),31,GOLD,true)
 		text(w/2-205,h/2-48,"Mouse   Look around       Wheel   Zoom",18)
 		text(w/2-205,h/2-12,"F2   Graphics       F11   Fullscreen",18)
 		text(w/2-205,h/2+24,"F3   Character     M   Sound "+("on" if g.sound else "off")+"",18)
-		text(w/2-205,h/2+57,"F6   Advance one hour in game",16)
-		text(w/2-205,h/2+97,"ESC   Resume             Q   Quit",20,MINT)
+		text(w/2-205,h/2+57,"F1   Controls     O   Voice & Safety",16)
+		var action="Quit"
+		if g.return_to_lobby.get_connections().size():action="Lobby"
+		if g.room:action="Leave server" if g.room.online else ("Close room" if g.room.hosting else "Leave room")
+		text(w/2-205,h/2+97,"ESC   Resume       Q   "+action,20,MINT)
 
 
 
@@ -171,14 +301,14 @@ func weapons(c,w,h):
 		draw_line(center+dir*5,center+dir*13,col,2,true)
 	draw_circle(center,2,col)
 	var base=w/2-161
-	panel(base-10,h-124,342,52)
+	panel(base-10,h-76,342,52)
 	for i in 6:
 		var x=base+i*54
 		var chosen=c.selected==i
-		panel(x,h-117,49,38,MINT if chosen else Color("383347"))
-		text(x+5,h-103,str(i+1),11,DARK if chosen else WHITE)
-		if c.slots[i]!="":bat_icon(Vector2(x+28,h-98),DARK if chosen else GOLD)
-		else:draw_line(Vector2(x+21,h-97),Vector2(x+31,h-97),Color("82798e"),2)
+		panel(x,h-69,49,38,MINT if chosen else Color("383347"))
+		text(x+5,h-55,str(i+1),11,DARK if chosen else WHITE)
+		if c.slots[i]!="":bat_icon(Vector2(x+28,h-50),DARK if chosen else GOLD)
+		else:draw_line(Vector2(x+21,h-49),Vector2(x+31,h-49),Color("82798e"),2)
 	panel(w-265,h-166,235,108)
 	text(w-248,h-139,"BASEBALL BAT" if c.equipped() else "FISTS",17,GOLD,true)
 	text(w-248,h-116,"LMB   Swing     G   Drop" if c.equipped() else "LMB   Punch     1–6   Select",14)

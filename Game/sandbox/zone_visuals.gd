@@ -10,9 +10,6 @@ var smoke
 var exhaust
 var fire
 var glow
-var skin
-var skin_mat
-var skin_base
 var fragments=[]
 var trims=[]
 var stripes=[]
@@ -26,12 +23,6 @@ func _init(city,vehicle,capabilities):
 	sparks_fx=bus.g.combat.router.fx
 	for path in ["Body/FrontTrim","Body/RearTrim"]:trims.append(v.get_node_or_null(path))
 	for path in ["Body/LeftStripe","Body/RightStripe"]:stripes.append(v.get_node_or_null(path))
-	if not v.has_node("Body") and v.get_child_count():
-		for m in v.get_child(0).find_children("*","MeshInstance3D",true,false):
-			if m.mesh and m.mesh.get_surface_count():
-				skin=m
-				skin_base=m.get_surface_override_material(0)
-				break
 
 func lamps(zone,broken):
 	var nodes=profile.headlight_nodes if zone==Zone.FRONT else profile.taillight_nodes
@@ -48,9 +39,6 @@ func reset():
 		if trims[i]:
 			trims[i].transform=Transform3D.IDENTITY
 			trims[i].show()
-	if skin_mat:
-		skin.set_surface_override_material(0,skin_base)
-		skin_mat=null
 	for node in [smoke,exhaust,fire,glow]:
 		if node:
 			node.hide()
@@ -79,10 +67,7 @@ func drag_sparks(tiers):
 	sparks(v.to_global(pos))
 
 func wheel(w):
-	if not is_instance_valid(w.node):return
-	if w.node is Marker3D:
-		if skin_mat:skin_mat.set_shader_parameter("blown_"+str(w.zone_side),true)
-		return
+	if not is_instance_valid(w.node) or w.node is Marker3D:return
 	var camber=signf(w.rest.origin.x)*(.35 if w.locked else .14)
 	var roll=0.0 if w.locked else w.node.rotation.x
 	w.node.basis=Basis(Vector3.FORWARD,camber)*Basis(Vector3.UP,camber*.76)*Basis(Vector3.RIGHT,roll)
@@ -157,7 +142,10 @@ func detach(zone,part):
 		mat.set_shader_parameter("compact",state.skin==state.body)
 		if src is StandardMaterial3D:
 			mat.set_shader_parameter("paint",src.albedo_color)
-			mat.set_shader_parameter("hood",src.resource_name in ["Coachwork","ivory"])
+			mat.set_shader_parameter("hood",src.resource_name in ["Coachwork","ivory","body"])
+			if src.albedo_texture:
+				mat.set_shader_parameter("textured",true)
+				mat.set_shader_parameter("paint_tex",src.albedo_texture)
 		mesh.set_surface_override_material(i,mat)
 	var shape=CollisionShape3D.new()
 	shape.shape=BoxShape3D.new()
@@ -175,16 +163,6 @@ func detach(zone,part):
 func transition(zone,step,levels,point):
 	var state=effects.ensure_state(v)
 	state.structure=Vector4(levels[0],levels[1],levels[2],levels[3])
-	if skin:
-		if not skin_mat:
-			var source=skin.mesh.surface_get_material(0)
-			if source is StandardMaterial3D:
-				skin_mat=ShaderMaterial.new()
-				skin_mat.shader=preload("res://sandbox/rickshaw_damage.gdshader")
-				skin_mat.set_shader_parameter("body_tex",source.albedo_texture)
-				skin_mat.set_shader_parameter("model_to_body",v.global_transform.affine_inverse()*skin.global_transform)
-				skin.set_surface_override_material(0,skin_mat)
-		if skin_mat:skin_mat.set_shader_parameter("structure",state.structure)
 	if zone in [Zone.FRONT,Zone.BACK]:
 		var front=zone==Zone.FRONT
 		if step==2:lamps(zone,true)

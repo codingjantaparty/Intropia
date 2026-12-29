@@ -1,0 +1,269 @@
+extends RefCounted
+# Single source of truth for the 600 m x 600 m Ultimate Social Town island.
+# Coordinates: X = West(-300) .. East(+300), Z = North(-300) .. South(+300).
+# Ocean surrounds the entire island on all four sides beyond the natural shoreline.
+
+const HALF=300.0
+const LIMIT=286.0
+const WATER_Y=-1.65
+const MAP_SPAN=640.0
+
+# Landmarks & spawn center
+const PLAZA_CENTER=Vector2(0,0)
+const FOUNTAIN_R=7.2
+const PLAZA_R=32.0
+const RING_IN=34.0
+const RING_OUT=49.0
+
+const DOCK_RECT=Rect2(204,274,16,44) # walkable wooden pier extending south into the ocean
+const BOAT_POS=Vector3(231,-1.15,302)
+
+# District centers for radar pins & fast lookup
+const DISTRICTS=[
+	{"name":"Spawn Plaza","pos":Vector2(0,0),"color":Color("f2a7c8")},
+	{"name":"Nature Park","pos":Vector2(-148,-168),"color":Color("6fcf68")},
+	{"name":"Amusement Park","pos":Vector2(158,-168),"color":Color("f5b951")},
+	{"name":"Housing Area","pos":Vector2(-194,42),"color":Color("e5915b")},
+	{"name":"Nightclub","pos":Vector2(196,36),"color":Color("b47bff")},
+	{"name":"Swimming Pool","pos":Vector2(-202,208),"color":Color("58d5e8")},
+	{"name":"Shops & Cafes","pos":Vector2(0,196),"color":Color("f2c879")},
+	{"name":"Relax Zone","pos":Vector2(210,224),"color":Color("7be6a6")},
+]
+
+# Road segments: [p0, p1, half_width]
+const ROADS=[
+	[Vector2(0,-278),Vector2(0,-46),8.5],     # North Ave
+	[Vector2(0,46),Vector2(0,268),8.5],       # South Ave
+	[Vector2(-44,-4),Vector2(-280,-38),8.0],  # West Ave (angled NW like reference)
+	[Vector2(44,-4),Vector2(280,-38),8.0],    # East Ave (angled NE like reference)
+	[Vector2(-32,32),Vector2(-118,116),8.0],  # SW Diagonal Ave
+	[Vector2(-118,116),Vector2(-118,266),8.0],# SW Pool Ave
+	[Vector2(32,32),Vector2(118,116),8.0],    # SE Diagonal Ave
+	[Vector2(118,116),Vector2(118,266),8.0],  # SE Waterfront Ave
+	[Vector2(-280,108),Vector2(-118,108),7.5],# Residential lower street
+	[Vector2(118,108),Vector2(280,108),7.5],  # Nightclub lower street
+]
+
+# Walking trails inside Nature Park & along coast
+const TRAILS=[
+	[Vector2(-28,-22),Vector2(-68,-128)],
+	[Vector2(-68,-128),Vector2(-108,-112)],
+	[Vector2(-108,-112),Vector2(-156,-132)],
+	[Vector2(-156,-132),Vector2(-190,-172)],
+	[Vector2(-190,-172),Vector2(-224,-214)],
+	[Vector2(-224,-214),Vector2(-248,-238)],
+	[Vector2(-68,-128),Vector2(-68,-212)],
+	[Vector2(-68,-212),Vector2(-118,-238)],
+	[Vector2(-118,-238),Vector2(-180,-228)],
+	[Vector2(-180,-228),Vector2(-224,-214)],
+	[Vector2(-156,-132),Vector2(-176,-84)],
+	[Vector2(-176,-84),Vector2(-242,-92)],
+	[Vector2(28,-22),Vector2(78,-84)],
+	[Vector2(78,-84),Vector2(142,-96)],
+	[Vector2(142,-96),Vector2(226,-156)],
+	[Vector2(142,-96),Vector2(128,-192)],
+	[Vector2(118,258),Vector2(180,258)],
+	[Vector2(180,258),Vector2(268,242)],
+]
+
+# Irregular Nature Park lake lobes: [center, rx, rz]
+const LAKE_LOBES=[
+	[Vector2(-116,-168),32.0,24.0],
+	[Vector2(-146,-152),22.0,18.0],
+	[Vector2(-94,-146),18.0,14.0],
+	[Vector2(-216,-222),19.0,14.0],
+	[Vector2(-236,-238),15.0,12.0],
+]
+
+# Nature Park wooden bridge over the stream/pond
+const BRIDGE_CENTER=Vector2(-224,-226)
+const BRIDGE_ANGLE=0.68
+
+# Swimming Pool lobes (SW Resort)
+const POOL_LOBES=[
+	[Vector2(-196,214),34.0,22.0],
+	[Vector2(-218,194),20.0,16.0],
+	[Vector2(-168,228),18.0,14.0],
+]
+
+# Solid AABBs for collision (world X, Z, half_w, half_d) — kept exact with built 3D geometry!
+static var _solids=[]
+static var _circles=[]
+static var _built_collision=false
+
+static func island_sdf(p:Vector2):
+	# Returns negative inside the island land mass, positive in the ocean.
+	# Slightly rounded square (600x600m) with organic shoreline wobble.
+	var wob=sin(p.x*0.031+0.4)*3.2+cos(p.y*0.027-0.8)*3.0+sin((p.x+p.y)*0.019)*2.4
+	var q=Vector2(absf(p.x),absf(p.y))-Vector2(272.0,262.0)
+	var d=q.max(Vector2.ZERO).length()+minf(maxf(q.x,q.y),0.0)-20.0
+	return d+wob
+
+static func pool_sdf(p:Vector2)->float:
+	var best=999.0
+	for l in POOL_LOBES:
+		var r=Vector2(l[1],l[2])
+		var q=(p-l[0])/r
+		var d=(q.length()-1.0)*minf(r.x,r.y)
+		# Smooth union between lobes for an organic luxury resort pool shape
+		if best>900.0:best=d
+		else:
+			var k=7.0
+			var h=clampf(0.5+0.5*(d-best)/k,0.0,1.0)
+			best=lerpf(d,best,h)-k*h*(1.0-h)
+	return best
+
+static func lake_sdf(p:Vector2)->float:
+	var best=999.0
+	for l in LAKE_LOBES:
+		var r=Vector2(l[1],l[2])
+		var q=(p-l[0])/r
+		var d=(q.length()-1.0)*minf(r.x,r.y)
+		if best>900.0:best=d
+		else:
+			var k=8.0
+			var h=clampf(0.5+0.5*(d-best)/k,0.0,1.0)
+			best=lerpf(d,best,h)-k*h*(1.0-h)
+	return best
+
+static func in_lake(p:Vector2):
+	# Keep wooden bridge walkable across the pond neck!
+	if p.distance_squared_to(BRIDGE_CENTER)<52.0:
+		return false
+	return lake_sdf(p)<0.0
+
+static func in_pool(p:Vector2):
+	return pool_sdf(p)<0.0
+
+# Returns walkable/swimmable water depth in metres (0 = dry land)
+static func water_depth(p:Vector2)->float:
+	var pd=pool_sdf(p)
+	if pd<0.0:
+		# Smooth ramp from shallow steps (0.45m) down to deep swimming basin (1.28m)
+		return clampf(0.45+(-pd/12.0)*0.83,0.35,1.28)
+	var sd=island_sdf(p)
+	if sd>-3.5 and not DOCK_RECT.has_point(p):
+		return clampf((sd+3.5)*0.22,0.0,0.95)
+	return 0.0
+
+static func dist_to_segment(p:Vector2,a:Vector2,b:Vector2):
+	var ab=b-a
+	var l2=ab.length_squared()
+	if l2<0.0001:return p.distance_to(a)
+	var t=clampf((p-a).dot(ab)/l2,0.0,1.0)
+	return p.distance_to(a+ab*t)
+
+static func ensure_collision():
+	if _built_collision:return
+	_built_collision=true
+	_solids.clear()
+	_circles.clear()
+	# Central fountain basin
+	_circles.append([Vector2(0,0),FOUNTAIN_R+0.3])
+	# Waterfall rock cliff (NW)
+	_circles.append([Vector2(-254,-252),18.0])
+	# Amusement park main solid cores
+	_circles.append([Vector2(142,-96),4.0])    # Carousel center column
+	_circles.append([Vector2(58,-132),3.5])    # Swing tower mast
+	_solids.append(Rect2(220,-172,16,28))      # Ferris wheel base platform
+	_solids.append(Rect2(72,-66,10,6))         # Ticket booth
+	_solids.append(Rect2(174,-72,10,6))        # Snack stall 1
+	_solids.append(Rect2(190,-72,10,6))        # Snack stall 2
+	# Residential houses (W) — 8 varied homes across 2 clean suburban streets (+ 1 empty customizable plot!)
+	_solids.append(Rect2(-264,-8,34,28))        # Home 1: Modern 2-storey villa
+	_solids.append(Rect2(-216,-4,32,26))        # Home 2: Coastal pitched cottage
+	_solids.append(Rect2(-170,0,32,26))         # Home 3: Contemporary flat-roof
+	_solids.append(Rect2(-128,6,30,24))         # Home 4: Minimalist 2-storey townhouse
+	_solids.append(Rect2(-264,48,34,28))        # Home 5: Suburban pitched classic
+	_solids.append(Rect2(-216,50,32,26))        # Home 6: Sunny bungalow
+	_solids.append(Rect2(-170,52,32,26))        # Home 7: Starter modern
+	_solids.append(Rect2(-128,54,30,24))        # Home 8: Brick 2-storey family home
+	# Nightclub (E) — real walkable interior! Open 12m doorway on West wall (x=152, z in [30,42]).
+	_solids.append(Rect2(150,-6,96,4))         # North wall
+	_solids.append(Rect2(150,74,96,4))         # South wall
+	_solids.append(Rect2(242,-6,4,84))         # East wall
+	_solids.append(Rect2(150,-6,4,36))         # West wall north half
+	_solids.append(Rect2(150,42,4,36))         # West wall south half
+	_solids.append(Rect2(226,24,10,24))        # DJ stage raised block
+	_solids.append(Rect2(176,0,28,4))          # Bar counter
+	# Swimming pool Resort Clubhouse (SW)
+	_solids.append(Rect2(-272,140,34,48))      # Main clubhouse / changing rooms
+	_solids.append(Rect2(-264,234,20,16))      # Drink cabana
+	# Shopping & Cafes District (South-Central) — 10 colorful buildings!
+	_solids.append(Rect2(-96,128,28,22))       # Coffee Shop
+	_solids.append(Rect2(-56,128,32,22))       # Restaurant
+	_solids.append(Rect2(24,128,28,22))        # Ice Cream Shop
+	_solids.append(Rect2(64,128,32,22))        # Fast-Food
+	_solids.append(Rect2(-96,178,26,22))       # Bakery
+	_solids.append(Rect2(-54,178,28,22))       # Fashion Boutique
+	_solids.append(Rect2(24,178,30,22))        # Clothing Store
+	_solids.append(Rect2(66,178,26,22))        # Accessories Shop
+	_solids.append(Rect2(-86,232,36,24))       # Beauty Salon
+	_solids.append(Rect2(36,232,42,24))        # General Store
+	# Remove any zero-area placeholder
+	_solids=_solids.filter(func(r):return r.size.x>0.1 and r.size.y>0.1)
+
+static func box_normal(dx,dz,rx,rz):
+	if absf(dx)>=rx or absf(dz)>=rz:return Vector3.ZERO
+	if rx-absf(dx)<rz-absf(dz):return Vector3.RIGHT if dx>0 else Vector3.LEFT
+	return Vector3.BACK if dz>0 else Vector3.FORWARD
+
+static func collision_normal(p:Vector3,r:float):
+	ensure_collision()
+	var at=Vector2(p.x,p.z)
+	# Allow walking onto the southeastern wooden dock extending into the ocean.
+	var on_dock=DOCK_RECT.grow(-r*0.25).has_point(at)
+	if not on_dock:
+		var sd=island_sdf(at)
+		if sd>-r-1.0:
+			var eps=1.5
+			var gx=island_sdf(at+Vector2(eps,0))-island_sdf(at-Vector2(eps,0))
+			var gz=island_sdf(at+Vector2(0,eps))-island_sdf(at-Vector2(0,eps))
+			var g=Vector2(gx,gz)
+			if g.length_squared()<0.0001:return Vector3(-at.x,0,-at.y).normalized()
+			return Vector3(-g.x,0,-g.y).normalized()
+	elif at.x<DOCK_RECT.position.x+r:
+		return Vector3.RIGHT
+	elif at.x>DOCK_RECT.end.x-r:
+		return Vector3.LEFT
+	elif at.y>DOCK_RECT.end.y-r:
+		return Vector3.FORWARD
+	# Prevent walking into deep Nature Park lake (except over wooden bridge).
+	if in_lake(at):
+		var best=Vector2.ZERO
+		var best_d=999.0
+		for l in LAKE_LOBES:
+			var rel=at-l[0]
+			var norm=rel.normalized()
+			var edge=l[0]+norm*Vector2(l[1],l[2])
+			var d=at.distance_to(edge)
+			if d<best_d:
+				best_d=d
+				best=norm if not norm.is_zero_approx() else Vector2.RIGHT
+		return Vector3(best.x,0,best.y)
+	# Solid building/prop rectangles
+	for rect in _solids:
+		var c=rect.get_center()
+		var n=box_normal(p.x-c.x,p.z-c.y,rect.size.x*0.5+r,rect.size.y*0.5+r)
+		if n!=Vector3.ZERO:return n
+	# Solid circles
+	for c_entry in _circles:
+		var delta=at-c_entry[0]
+		var md=c_entry[1]+r
+		if delta.length_squared()<md*md:
+			if delta.is_zero_approx():return Vector3.RIGHT
+			return Vector3(delta.x,0,delta.y).normalized()
+	return Vector3.ZERO
+
+static func location(p:Vector3):
+	var at=Vector2(p.x,p.z)
+	if DOCK_RECT.grow(3.0).has_point(at):return "Wooden Dock"
+	if island_sdf(at)>-6.0:return "Ocean Shore"
+	if at.length()<=PLAZA_R+4.0:return "Spawn Plaza"
+	if p.x<=-12 and p.z<=-34:return "Nature Park"
+	if p.x>=12 and p.z<=-34:return "Amusement Park"
+	if p.x<=-122 and p.z>-34 and p.z<=106:return "Housing Area"
+	if p.x>=122 and p.z>-34 and p.z<=106:return "Nightclub"
+	if p.x<=-122 and p.z>106:return "Swimming Pool"
+	if p.x>=122 and p.z>106:return "Relax Zone"
+	return "Shops & Cafes"

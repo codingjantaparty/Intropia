@@ -1,0 +1,65 @@
+MCV CITY   /   GULABPUR
+Windows x64   |   Multiplayer free roam   |   1 to 20 players
+
+Extract the whole folder. Keep the game and LimboAI DLL together.
+Open "Play MCV.cmd" on each Windows PC. Use the same version.
+
+1. Set a display name. Use the arrows below the character to choose an
+   outfit, haircut and skin tone. Drag the preview to rotate it.
+2. On one PC, choose Host a room, enter a room name and click Create room.
+   Keep the default UDP port 27960 unless another room is already using it.
+3. In the lobby, choose the host's Wi-Fi or Ethernet address in the list.
+   Copy the address and port and give them to your friends.
+4. On each other PC, choose Join a room. Paste the address and port together
+   or enter them separately. Click Join room.
+5. The host clicks Start game. Friends can also join after the game starts.
+
+For a same-PC test, open the launcher twice and use 127.0.0.1 on the second
+copy. On separate PCs, use the host's reachable network address. A school or
+guest Wi-Fi network may prevent direct connections between devices. If the
+room cannot be reached, check the address, port and local network permissions.
+There is no public room directory, matchmaking or internet relay.
+
+WASD moves. Shift sprints. Space jumps. Press E by your assigned yellow
+Kamraz to get in or out. W accelerates, S brakes or reverses, A/D steer and
+Space brakes. R resets your position. Hold Tab to see the room's players.
+
+Press Esc and then Q to leave. The host closes the room for everyone.
+Esc pauses your own controls while other players keep playing. Close the
+game window to quit. Use Play solo for the original city and NPC traffic.
+
+SOCIAL PLAY     /     Use the same updated build on every PC
+
+B opens Social while on foot. The number keys work as weapon slots when
+the menu is closed. Press E to finish an action early.
+
+1 Wave     2 Namaste    3 Dance       4 Clap      5 Laugh     6 Sit
+7 Handshake             8 Hug         9 High-five             0 Fist bump
+
+Stand within about 3 metres of another player in an open spot. Press B.
+The nearest available friend is selected. Use the left and right arrow
+keys to choose someone else, then press 7, 8, 9 or 0. The other player
+can press Y to accept or N to decline. N also cancels a sent invitation.
+Requests expire after 10 seconds. Either player can end a gesture with E.
+
+Gold dots on the minimap mark seating areas. Look for the benches on the
+pavements by the starting cars, the table next to Chai Tapri and the
+charpais opposite Gulab Dhaba. Walk up to a free spot and press E to sit.
+Press E again to stand. Up to four people can sit around either table.
+
+T opens text chat for everyone in this room. Enter sends a message and Esc
+closes the input. Messages are limited to 96 characters. Chat is public to
+the room even when you are seated together or riding in a car.
+
+Each Kamraz carries one driver and three passengers. The driver gets into
+their own car first. While stopped, friends walk up to the car, check for
+the Ride with prompt and press E. Stop before getting out. If the driver
+leaves, the passengers are placed on foot automatically.
+
+The lobby and Tab roster show round-trip time in milliseconds to the host.
+The host shows 0 ms. Dots mean a first measurement is pending. The top of
+the screen also shows your own ping. Network conditions affect responsiveness.
+
+Names, appearances, movement, jumps, social actions and personal cars are
+shared. NPCs, combat, police, traffic, clocks and damage remain local.
+There is no PvP or player-to-player collision simulation.

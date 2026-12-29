@@ -31,7 +31,7 @@ func _ready():
 	var label=Label.new()
 	add_child(label)
 	label.position=Vector2(22,18)
-	label.text="GULABPUR   /   Navigation test     |     Civilian + Officer     |     Esc to exit"
+	label.text="DUBLIN   /   Navigation test     |     Civilian + Officer     |     Esc to exit"
 	label.add_theme_font_size_override("font_size",18)
 	label.add_theme_constant_override("outline_size",7)
 

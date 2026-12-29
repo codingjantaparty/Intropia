@@ -51,7 +51,7 @@ func _ready():
 	rim.omni_range=2.5
 	add_child(rim)
 	for i in [-1,0,1]:
-		var body=Hero.new()
+		var body=Hero.new(get_parent().character)
 		add_child(body)
 		body.position.x=i*1.01
 		models.append(body)

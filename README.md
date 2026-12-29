@@ -1,10 +1,28 @@
-# MCV City • Evening Shift
+# Intropia • Evening Shift
 
-A standalone Windows x64 gameplay demo for Gulabpur. Use **Play/Play MCV.cmd** to keep Godot user data and temporary files next to the game on D:. No server, installer, administrator permissions or internet connection required. The executable works directly too, but Windows may use the default user profile for its shader cache.
+A standalone Windows x64 gameplay demo set in Dublin, Ireland. Use **Play/Play Intropia.cmd** to keep Godot user data and temporary files next to the game on D:. Solo play works offline. Multiplayer uses a player-hosted ENet room over a direct UDP connection. The executable works directly too, but Windows may use the default user profile for its shader cache.
+
+## Multiplayer lobby
+
+Launch **Play/Play Intropia.cmd** on each PC. Choose a name and use the three selectors under the rotating character for 60 appearance combinations. Open **Host a room**, choose a room name and **Create room**. Copy the appropriate local IPv4 address and UDP port from the waiting room. Friends use **Join a room** and paste that endpoint. The host selects **Start game**. See [Multiplayer.txt](Play/Multiplayer.txt) for setup, controls and troubleshooting.
+
+The room holds up to 20 players including the host. Late joining is supported. Each player controls their own character and assigned Kamraz. Hold Tab for the roster. Esc and Q return to the lobby. The host leaving ends the room. Multiplayer uses direct IP entry and has no matchmaking service. Other players and cars are visual replicas. Pedestrians, combat, police, world damage, vehicle damage and day cycles run locally. Ambient road traffic and access to the entire fleet are available in solo mode.
+
+## Social play
+
+Use matching Windows builds. The lobby and Tab show ping to the host. Press **B** on foot for the social menu. Use **1 to 6** for wave, namaste, dance, clap, laugh or ground sit. Use **Left / Right** to choose a nearby friend and **7, 8, 9, 0** for handshake, hug, high-five or fist bump. The recipient has ten seconds to press **Y** or **N**. Either player can end the action with **E**.
+
+Gold dots on the minimap mark the street benches and the four-seat tables at Liffey Chai and Liffey Dhaba. Press **E** near an open spot to sit and again to stand. **T** opens room-wide text chat. **Enter** sends and **Esc** closes it. Each Kamraz carries the driver and up to three friends. The owner gets in first, then passengers use **E** next to the stopped car. Stop to exit.
+
+## Explore central Dublin
+
+Start facing the Spire on O'Connell Street. Head north to see the GPO portico. Turn around at the start and head south for about 130 m, keeping to one side of the monument, to reach O'Connell Bridge. Cross the Liffey there or follow the quays west to the Ha'penny footbridge or east to Rosie Hackett Bridge.
+
+This is a stylized, level district around the river. Building shapes and heights come from [Building City Dashboards](https://github.com/BuildingCityDashboards/Building-City-Dashboards-3D-City-Models). Roads, shopfronts, landmarks and routes are simplified for play. The original cast, vehicles, chai stalls and rupee economy carry over. Traffic concentrates on the main boulevard. Keep [the map credits](Play/Dublin-credits.txt) with every build. All room members need the Dublin build (network version 3).
 
 ## Living city
 
-- The mint bar tracks stamina. Sprinting and bat swings drain it. Press E at the chai stand (west of the central road at x -8.49, z 4.9) for Rs 20 to recover stamina and up to 35 HP.
+- Hold Shift to sprint for as long as you like. Bat swings have no stamina cost. Press E at the chai stand (west of the central road at x -16.7, z 4.9) for Rs 20 to recover up to 35 HP.
 - Block a driver to hear honks. Taking an occupied vehicle ejects the driver. The driving HUD shows vehicle HP. Cars have 300 HP, autos 200 and patrol sedans 350. Vehicle-to-vehicle impacts cost at most 20% of maximum HP per collision. Loss of that HP leaves a stalled, smoking vehicle. Wall strikes affect the four body zones and engine separately. See Solid object damage below.
 - Bystanders report crimes within 25 m if they have a clear view. Leave range before the four-second call ends to prevent Heat. Hide from pursuing units for 15 to 30 seconds. X surrenders near an officer at low speed. Staying cornered for 2.5 seconds also leads to arrest.
 - A hospital visit costs Rs 500. Arrest costs Rs 1,000 and removes carried weapons. Cash never falls below zero.
@@ -16,11 +34,11 @@ A standalone Windows x64 gameplay demo for Gulabpur. Use **Play/Play MCV.cmd** t
 
 Each session starts at 17:30. One game minute takes three seconds, so a full day takes 72 minutes. Press **F6** during play to skip one hour. Pause and character inspection freeze time. Streetlights, windows and vehicle lights fade on at dusk and off at dawn.
 
-The heart under the clock shows health out of 100. Hard car crashes cost health. After six seconds without damage you regain five points per second. At zero you return to the nearest hospital with full health and stamina.
+The heart under the clock shows health out of 100. Hard car crashes cost health. After six seconds without damage you regain five points per second. At zero you return to the nearest hospital with full health.
 
 ## Free roam
 
-You start on Station Road with your yellow Kamraz crossover. The Gulabpur minimap in the top left shows your heading in white and your parked car in mint. Explore on foot or press E near the car to drive.
+You start on O'Connell Street with your yellow Kamraz crossover. The Dublin minimap in the top left shows your heading in white and your parked car in mint. Explore on foot or press E near the car to drive.
 
 - WASD moves relative to the camera on foot. Hold Shift to sprint and press Space to jump.
 - Move the mouse to look around. Scroll to change camera distance.
@@ -28,11 +46,11 @@ You start on Station Road with your yellow Kamraz crossover. The Gulabpur minima
 - W accelerates, S brakes then reverses, A/D steer, Space brakes and H honks.
 - R resets your position and car while keeping your current task.
 - F2 switches between high, low and medium graphics. F11 toggles fullscreen. M toggles sound.
-- Esc pauses and releases the mouse. Press Esc again to continue or Q while paused to quit.
+- Esc pauses local controls and releases the mouse. Press Esc again to continue or Q while paused to return to the lobby.
 
 ## Scope
 
-This is an offline, single-player mechanics demo with a roughly 120 m square play area. Buildings are exteriors. Traffic follows simple lanes. Pedestrians patrol and retaliate when struck. Collision uses simplified road, stall and vehicle shapes. Suspension is a visual spring on the car body. There is no persistent save, Android export or multiplayer in this build.
+This is a single-player and direct multiplayer mechanics demo with a roughly 640 m square play area. Buildings are exteriors. Traffic follows simple lanes. Pedestrians patrol and retaliate when struck. Collision uses simplified road, stall and vehicle shapes. Suspension is a visual spring on the car body. There is no persistent save or Android export in this build.
 
 ## Development
 
@@ -44,17 +62,17 @@ Game models, geometry, sky and sounds are generated locally. Godot Engine is dis
 
 Press F3 in the game to inspect the playable character from three angles. Move the mouse horizontally to rotate and vertically to change the framing. Scroll to zoom. Space cycles through idle, walk, sprint and jump. R resets the framing. F3 or Esc returns to play. Street pedestrians retain the simpler models.
 
-The previous executable and the earlier player render are in Previous. The new body is generated by Game/hero.gd with the profile mesh tools in Game/tailor.gd. Game/fitting.gd contains the interactive inspection view.
+Previous retains earlier player renders, source files and assets used by the model conversion scripts. Historical executables and build ZIPs have been removed. The new body is generated by Game/hero.gd with the profile mesh tools in Game/tailor.gd. Game/fitting.gd contains the interactive inspection view.
 
 ## Face and hair update
 
-In the F3 character viewer, press F to switch between the three-body view and the portrait close-up. Move the mouse to rotate and pan, scroll to zoom, or use R to centre the current view. F3 or Esc returns to the game. The portrait meshes in Game/portrait.gd are shared by all inspection views. Previous/v021 holds the earlier build and its character preview.
+In the F3 character viewer, press F to switch between the three-body view and the portrait close-up. Move the mouse to rotate and pan, scroll to zoom, or use R to centre the current view. F3 or Esc returns to the game. The portrait meshes in Game/portrait.gd are shared by all inspection views. Previous/v021 holds the earlier character preview and scripts.
 
 ## Movement update
 
 Walk with WASD, hold Shift to accelerate into a run, and tap Space to jump. Release Shift to slow to walking speed. Starting a jump at a run carries the takeoff speed into the air. Steering in midair is limited. The car and buildings still block travel while airborne. R resets the player.
 
-In F3, Space cycles through idle, walking, sprinting and a repeating jump. T switches between real time and 30% speed. Motion and foot placement are procedural. The character is designed for this level's flat streets and shallow kerbs. See Play/movement.mp4 for a recorded preview. The prior build is in Previous/v022.
+In F3, Space cycles through idle, walking, sprinting and a repeating jump. T switches between real time and 30% speed. Motion and foot placement are procedural. The character is designed for this level's flat streets and shallow kerbs. See Play/movement.mp4 for a recorded preview.
 
 ## Combat and equipment
 
@@ -72,7 +90,7 @@ The active weapon is a wooden baseball bat. The previous cricket bat asset and i
 
 Start Play/Combat Debug.cmd and press F8 for HP, phase, target and surface information. The overlay is disabled in the release build. The verification scene runs the six scenarios and additional collision tests with the same controller as normal gameplay.
 
-From MCV, run the following in PowerShell.
+From the project folder, run the following in PowerShell.
 
 ```powershell
 & .\Tools\Godot_v4.5.1-stable_win64_console.exe --headless --path Game res://melee/combat_verification.tscn
@@ -83,7 +101,7 @@ Game/melee/combat_config.json controls damage, attack timing, ranges and AI. Gam
 
 ## Kamraz and street traffic
 
-Press E near any car or auto-rickshaw to take the driver seat. Brake and press E again to get out. Vehicles you leave stay parked until you press R to reset the fleet. Two traffic cars share Station Road with the auto-rickshaws. The suited man and office woman drive the cars, and the village elder drives all six autos. The player appears behind the wheel of the playable Kamraz when driving. The city has six civilian character models. See Play/Citizen-credits.txt for attribution. The playable Kamraz and both civilian traffic cars share a compact crossover adapted from RahulD's CC BY 4.0 model. Keep Play/Vehicle-credits.txt with the build. Run python Pipeline/kamraz.py from this folder with the original GLB at Temp/kamraz-source.glb to regenerate the asset. Earlier screenshots and recordings may show the previous vehicle and retain the earlier licensing conditions in Previous/pre-kamraz-swap/Vehicle-credits.txt.
+Press E near any car or auto-rickshaw to take the driver seat. Brake and press E again to get out. Vehicles you leave stay parked until you press R to reset the fleet. Two traffic cars share O'Connell Street with the auto-rickshaws. The suited man and office woman drive the cars, and the village elder drives all six autos. The player appears behind the wheel of the playable Kamraz when driving. The city has six civilian character models. See Play/Citizen-credits.txt for attribution. The playable Kamraz and both civilian traffic cars share a compact crossover adapted from RahulD's CC BY 4.0 model. Keep Play/Vehicle-credits.txt with the build. Run python Pipeline/kamraz.py from this folder with the original GLB at Temp/kamraz-source.glb to regenerate the asset. Earlier screenshots and recordings may show the previous vehicle and retain the earlier licensing conditions in Previous/pre-kamraz-swap/Vehicle-credits.txt.
 
 ## Police response
 
@@ -93,15 +111,15 @@ Pipeline/crowd.py Temp officer and Pipeline/patrol.py convert the original GLBs 
 
 ## Streaming and performance
 
-The play area uses 16 m cells. F2 cycles through Low (30 m), Medium (36 m) and High (42 m) detail ranges, measured to the nearest edge of each cell. The game reads another 9 m ahead on a background thread and retains cells for 6 m beyond that to avoid reloading on small direction changes. F8 in the debug launcher shows the radius, resident cell count and unloads. Structural geometry, collision proxies, shared assets and a bounded actor pool stay available. Nearby pedestrians and traffic get full updates. Distant traffic updates at about 10 Hz and ordinary ambient actors recycle beyond 68 m. Police resources are requested on demand.
+The play area uses 32 m cells. F2 cycles through Low (86 m), Medium (114 m) and High (150 m) detail ranges, measured to the nearest edge of each cell. The game reads another 14 m ahead on a background thread and retains cells for 6 m beyond that to avoid reloading on small direction changes. F8 in the debug launcher shows the radius, resident cell count and unloads. Structural geometry, collision proxies, shared assets and a bounded actor pool stay available. Nearby pedestrians and traffic get full updates. Distant traffic updates at about 10 Hz and ordinary ambient actors recycle beyond 68 m. Police resources are requested on demand.
 
-After editing city.gd or the kit geometry, regenerate Game/stream/gulabpur.bin with the Godot console using --headless --path Game --script res://stream/bake.gd. The Windows build script runs this automatically. Use --headless --path Game res://perf/stream_check.tscn for the four-lap residency test or --path Game res://perf/route.tscn for the 400-frame rendered benchmark with VSync disabled. Neither scene ships in the release.
+After editing city.gd or the kit geometry, regenerate Game/stream/dublin.bin with the Godot console using --headless --path Game --script res://stream/bake.gd. The Windows build script runs this automatically. Use --headless --path Game res://perf/stream_check.tscn for the four-lap residency test or --path Game res://perf/route.tscn for the 400-frame rendered benchmark with VSync disabled. Neither scene ships in the release.
 
 ## LimboAI and Godot Navigation
 
 Run Play/Navigation Test.cmd to watch a civilian and an officer take opposite paths around the fruit cart. Esc exits. The test uses the existing actors and movement collision checks. It runs separately from the normal city simulation. The main game uses Game/navigation/city_ai.tres for civilian and police decisions. Active walkers use Godot paths and local avoidance. Stable patrol and pursuit decisions run at 10 Hz, with movement updated every physics step. Combat takes control of the pose and uses the path for steering. Officers share the last reported or observed position and search there when sight is lost.
 
-LimboAI 1.6.0 is installed in Game/addons/limboai for Windows x64 and Android. The official GDExtension ZIP in Temp has SHA-256 20e2559d4000efee4495a2e361b0c3cc1d0c51d38a9cc062d335e020de1a405f. Keep the LimboAI licence notices with releases. Windows builds require liblimboai.windows.template_release.x86_64.dll alongside MCV-City.exe.
+LimboAI 1.6.0 is installed in Game/addons/limboai for Windows x64 and Android. The official GDExtension ZIP in Temp has SHA-256 20e2559d4000efee4495a2e361b0c3cc1d0c51d38a9cc062d335e020de1a405f. Keep the LimboAI licence notices with releases. Windows builds require liblimboai.windows.template_release.x86_64.dll alongside Intropia.exe.
 
 Open Game/navigation/patrol.tres in the editor to inspect the behaviour tree. Game/navigation/walker.gd connects the tree to NavigationAgent3D and the existing NPC movement layer. Game/navigation/walkways.res is a baked pedestrian map. The bake includes fixed obstacles and starting prop locations. It does not update paths around moving traffic or removed props yet. The build script regenerates this map after the city bake.
 
@@ -121,9 +139,9 @@ The automated scene res://perf/vehicle_impact_verification.tscn covers the six c
 
 ## Solid object damage
 
-Launch **Play/Play MCV.cmd**, press **E** beside the yellow Kamraz, and use **WASD** to drive. A wall hit shows the weakest zone and engine HP above the speedometer. Vehicle HP is the existing durability pool for vehicle collisions and melee. Press **E** to leave and **R** to reset the demo. A single vehicle can be restored with `city.damage[vehicle].repair_vehicle()`.
+Launch **Play/Play Intropia.cmd**, press **E** beside the yellow Kamraz, and use **WASD** to drive. A wall hit shows the weakest zone and engine HP above the speedometer. Vehicle HP is the existing durability pool for vehicle collisions and melee. Press **E** to leave and **R** to reset the demo. A single vehicle can be restored with `city.damage[vehicle].repair_vehicle()`.
 
-From a PowerShell prompt in the MCV folder, run `.\check-solid.ps1`. The script runs the headless test, checks the log for errors and the final pass marker, and restores your environment variables. The log is in Temp/solid-check.log. For a visual review, run the scene `res://perf/solid_view.tscn` in Godot. It saves four frames to Temp/solid1.png through Temp/solid4.png.
+From a PowerShell prompt in the project folder, run `.\check-solid.ps1`. The script runs the headless test, checks the log for errors and the final pass marker, and restores your environment variables. The log is in Temp/solid-check.log. For a visual review, run the scene `res://perf/solid_view.tscn` in Godot. It saves four frames to Temp/solid1.png through Temp/solid4.png.
 
 | Normal speed | Tier | Zone loss | Occupant HP | Engine loss on engine end |
 | --- | --- | --- | --- | --- |
@@ -158,5 +176,5 @@ Paths below are relative to Game. The implementation uses Godot 4.5.1, the exist
 - New `sandbox/solid_contact.gd`, `sandbox/solid_damage.gd` and `sandbox/zone_visuals.gd` handle contact normals, the damage rules, signals, breakage and repair. Integration touches `main.gd`, `hud.gd`, `actors.gd` and the sandbox scripts for vehicle damage, world events, coasting, traffic, patrols and population recycling.
 - The vehicle impact effects and body/glass shaders share overrides with pedestrian impacts. The new `sandbox/rickshaw_damage.gdshader` preserves the textured body. The single auto mesh has no authored damage tiers. It uses all five tiers with measured FrontCenter, RearLeft and RearRight anchors. The front tire locks at tier 4. Only the rear tire on the struck side can blow out on a side hit. There are no side glass, mirror or door effects on this profile.
 - The two enclosed models use shader cutouts of the original panels on short-lived rigid bodies. The collision shapes are approximate. For authored replacements, split the front and rear bumpers, hood, trunk, doors, mirrors, grille, exhaust, lamp lenses, panes and auto wheels into independently pivoted nodes. Add deformed variants for the frame, canvas, suspension and rims. The current controller simulates drift, spin and wheel lock on the road plane. It has no rigid-body rollover simulation.
-- `city.gd`, `stream/district.gd`, `day_cycle.gd`, `melee/combat_world.gd` and `sandbox/breakable_prop.gd` keep breakable streetlight meshes, light sources and collision proxies in sync across streamed cells. The build regenerates `stream/gulabpur.bin` and the navigation resource.
+- `city.gd`, `stream/district.gd`, `day_cycle.gd`, `melee/combat_world.gd` and `sandbox/breakable_prop.gd` keep breakable streetlight meshes, light sources and collision proxies in sync across streamed cells. The build regenerates `stream/dublin.bin` and the navigation resource.
 - New verification and rendering scenes and scripts live in `perf/solid_check.*` and `perf/solid_view.*`. The Windows export excludes the test scenes.

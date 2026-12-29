@@ -148,9 +148,9 @@ func distort(state):
 		if not original:continue
 		var structural=state.structure!=Vector4.ZERO
 		var lens=structural and original.resource_name in ["DRLs","Amber","RedMain","Reflectors","lens","red","amber"]
-		if not structural and not original.resource_name in ["Coachwork","Windows","WindowsTrims","Black1","Mirrors","Roof","Amber","DRLs","ivory","window","graphite","lens"]:continue
+		if not structural and not original.resource_name in ["Coachwork","Windows","WindowsTrims","Black1","Mirrors","Roof","Amber","DRLs","ivory","window","graphite","lens","body","parts","undercar","material","lgnGascap","taxiSign","taxiSignGlass"]:continue
 		var window=original.resource_name in ["Windows","window"]
-		var hood=original.resource_name in ["Coachwork","ivory"]
+		var hood=original.resource_name in ["Coachwork","ivory","body"]
 		if not structural and window and state.glass==0:continue
 		if not structural and not window and not hood and state.left==0 and state.right==0:continue
 		if not state.materials.has(i):
@@ -162,6 +162,9 @@ func distort(state):
 			if not window:
 				mat.set_shader_parameter("hood",hood)
 				mat.set_shader_parameter("lens",lens)
+				if original.albedo_texture:
+					mat.set_shader_parameter("textured",true)
+					mat.set_shader_parameter("paint_tex",original.albedo_texture)
 				if lens:state.lit.append(mat)
 			body.set_surface_override_material(i,mat)
 		var current=body.get_surface_override_material(i)
@@ -173,12 +176,10 @@ func distort(state):
 		current.set_shader_parameter("side",float(state.side))
 
 func ensure_state(v):
-	var body=v.get_node_or_null("Body")
-	if not body:body=v.get_child(0)
+	var body=v.get_node("Body")
 	if not cars.has(v):
 		var skin=body if body is MeshInstance3D else body.get_node_or_null("Sedan")
-		var base=Transform3D.IDENTITY if v.has_node("Body") else body.transform
-		cars[v]={"body":body,"skin":skin,"base":base,"materials":{},"dark":[],"steam":null,
+		cars[v]={"body":body,"skin":skin,"base":Transform3D.IDENTITY,"materials":{},"dark":[],"steam":null,
 			"lit":[],"structure":Vector4.ZERO,"left":0,"right":0,"glass":0,"dent":0.0,"side":0,"jolt":0.0,"remaining":0.0,"steam_time":0.0}
 	return cars[v]
 

@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled;
 uniform vec4 paint : source_color;
+uniform bool textured;
+uniform sampler2D paint_tex : source_color;
 uniform vec4 damage;
 uniform bool hood;
 uniform bool lens;
@@ -16,36 +18,41 @@ uniform float side;
 varying vec3 local;
 void vertex(){
 	local=VERTEX;
-	float nose=local.z<0.0?structure.x:structure.y;
-	float door=local.x<0.0?structure.z:structure.w;
-	float tip=abs(local.z)/(compact?2.16:1.99);
-	float width=abs(local.x)/(compact?.94:.87);
-	end=nose*smoothstep(.47,1.,tip);
-	flank=door*smoothstep(.48,.98,width)*(1.-smoothstep(.42,.94,tip));
-	panel=max(end,flank);
-	float bend=sin(15.*local.z+8.*local.x+11.*local.y);
-	float crush=pow(max(end-.6,0.),1.55);
-	VERTEX.z-=sign(local.z)*crush*(.071+.011*bend);
-	VERTEX.x-=sign(local.x)*pow(max(flank-.7,0.),1.65)*(.041+.007*bend);
-	VERTEX.y+=.012*crush*bend+.008*flank*bend;
-	if(local.y<(compact?.77:.6))VERTEX.y-=min(.16,.03*end);
-	else if(hood)VERTEX.y+=smoothstep(2.0,4.,end)*.19;
-	NORMAL=normalize(NORMAL+.034*panel*vec3(bend,sin(local.z*27.),cos(local.y*19.)));
-	float mirror=local.x<0.0?damage.z:damage.w;
-	if(abs(local.x)>.86 && local.y>(compact?1.14:.89) && local.y<(compact?1.35:1.14) && abs(local.z+(compact?.51:.36))<.24 && mirror>.0){
-		VERTEX.x*=mirror>1.5?.73:.86;
-		VERTEX.y-=mirror>1.5?.21:.055;
-	}
-	if(hood){
-		float f=1.0-smoothstep(.0,.68,length(local.xz-vec2(side*.72,-1.68)));
-		float crease=sin(local.x*31.0+local.z*7.0)*.12;
-		VERTEX.y-=min(.092,damage.x)*f*(.78+crease)*smoothstep(.54,.85,local.y);
-		NORMAL=normalize(NORMAL+vec3(crease,0.,local.z+1.68)*damage.x*6.*f);
-		VERTEX.z+=damage.x*f*.19;
+	panel=0.;
+	flank=0.;
+	end=0.;
+	if(dot(abs(structure),vec4(1.))+dot(abs(damage),vec4(1.))>=.001){
+		float nose=local.z<0.0?structure.x:structure.y;
+		float door=local.x<0.0?structure.z:structure.w;
+		float tip=abs(local.z)/(compact?2.16:1.99);
+		float width=abs(local.x)/(compact?.94:.87);
+		end=nose*smoothstep(.47,1.,tip);
+		flank=door*smoothstep(.48,.98,width)*(1.-smoothstep(.42,.94,tip));
+		panel=max(end,flank);
+		float bend=sin(15.*local.z+8.*local.x+11.*local.y);
+		float crush=pow(max(end-.6,0.),1.55);
+		VERTEX.z-=sign(local.z)*crush*(.071+.011*bend);
+		VERTEX.x-=sign(local.x)*pow(max(flank-.7,0.),1.65)*(.041+.007*bend);
+		VERTEX.y+=.012*crush*bend+.008*flank*bend;
+		if(local.y<(compact?.77:.6))VERTEX.y-=min(.16,.03*end);
+		else if(hood)VERTEX.y+=smoothstep(2.0,4.,end)*.19;
+		NORMAL=normalize(NORMAL+.034*panel*vec3(bend,sin(local.z*27.),cos(local.y*19.)));
+		float mirror=local.x<0.0?damage.z:damage.w;
+		if(abs(local.x)>.86 && local.y>(compact?1.14:.89) && local.y<(compact?1.35:1.14) && abs(local.z+(compact?.51:.36))<.24 && mirror>.0){
+			VERTEX.x*=mirror>1.5?.73:.86;
+			VERTEX.y-=mirror>1.5?.21:.055;
+		}
+		if(hood){
+			float f=1.0-smoothstep(.0,.68,length(local.xz-vec2(side*.72,-1.68)));
+			float crease=sin(local.x*31.0+local.z*7.0)*.12;
+			VERTEX.y-=min(.092,damage.x)*f*(.78+crease)*smoothstep(.54,.85,local.y);
+			NORMAL=normalize(NORMAL+vec3(crease,0.,local.z+1.68)*damage.x*6.*f);
+			VERTEX.z+=damage.x*f*.19;
+		}
 	}
 }
 void fragment(){
-	vec3 c=paint.rgb;
+	vec3 c=textured?texture(paint_tex,UV).rgb:paint.rgb;
 	float tip=abs(local.z)/(compact?2.16:1.99);
 	float level=local.z<0.0?structure.x:structure.y;
 	bool bumper=tip>.89 && local.y<(compact?.76:.56);

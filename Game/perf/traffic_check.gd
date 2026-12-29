@@ -59,13 +59,18 @@ func check():
 		assert(run_pass(scenario(6,player,4),player,hz))
 		assert(not run_pass(scenario(7,people[0],14),people[0],hz))
 		run_pass(scenario(2,people[0],9),people[0],hz)
-	print("PASS player, NPC, car and auto passes at 30/60/120 Hz including close reverse and straight merge")
+	print("PASS player, NPC, car and taxi passes at 30/60/120 Hz including close reverse and straight merge")
 	var t=scenario(6,player,4)
 	var obstacle=traffic[7]
 	obstacle.show()
 	obstacle.position=Vector3(t.lane+2.6,0,-4)
+	# The Dublin boulevard is wide enough to pass on either side.
+	var outer=traffic[5]
+	outer.show()
+	outer.position=Vector3(t.lane-2.6,0,-4)
 	for i in 600:t.tick(1.0/60)
 	assert(t.state=="BLOCKED" and t.speed==0 and is_equal_approx(t.v.position.x,t.lane))
+	outer.hide()
 	obstacle.hide()
 	for i in 600:
 		t.tick(1.0/60)

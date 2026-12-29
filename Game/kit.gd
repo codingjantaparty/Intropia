@@ -18,10 +18,13 @@ func _init(parent:Node3D):
 		cap.top_radius=0.22
 		cap.height=1
 		cap.rings=1
+		var needle=cap.duplicate()
+		needle.top_radius=.009
+		needle.radial_segments=20
 		var orb=SphereMesh.new()
 		orb.radial_segments=12
 		orb.rings=6
-		meshes={"box":BoxMesh.new(),"round":tube,"orb":orb,"cap":cap,"lit":BoxMesh.new(),"light":orb.duplicate(),"lamp":BoxMesh.new(),"window":BoxMesh.new()}
+		meshes={"needle":needle,"box":BoxMesh.new(),"round":tube,"orb":orb,"cap":cap,"lit":BoxMesh.new(),"light":orb.duplicate(),"lamp":BoxMesh.new(),"window":BoxMesh.new()}
 		for key in meshes:
 			var mat=StandardMaterial3D.new()
 			mat.vertex_color_use_as_albedo=true

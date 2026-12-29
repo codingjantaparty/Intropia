@@ -3,14 +3,12 @@ class_name PlayerPhysicality
 var bus
 var c
 var g
-var stamina
 var momentum=Vector3.ZERO
 var down=false
 var elapsed=0.0
 var rise=0.0
 var vertical=0.0
 var drinking=0.0
-var exhausted=false
 
 func _init(city):
 	bus=city
@@ -19,8 +17,6 @@ func _init(city):
 	reset()
 
 func reset():
-	stamina=c.staminaMax
-	exhausted=false
 	down=false
 	drinking=0
 	vertical=0
@@ -43,10 +39,6 @@ func leave(side):
 	var drift=-g.car.basis.z*g.speed
 	bus.damage[g.car].coast=drift
 	fall(drift+g.car.basis.x*c.sideLaunch*side,speed*c.roadRash)
-
-func drain(amount):
-	stamina=maxf(0,stamina-amount)
-	if stamina==0:exhausted=true
 
 func before_move(dt):
 	if bus.impacts.reactions.active.has(g.player):return true
@@ -84,19 +76,16 @@ func before_move(dt):
 	return false
 
 func tick(dt):
-	if not down and not g.driving and g.motion.pace>g.Motion.WALK+.1:drain(c.sprintDrain*dt)
-	elif g.combat.action!="swing":
-		stamina=minf(c.staminaMax,stamina+c.regen*dt)
-		if stamina>=c.batDrain:exhausted=false
 	if drinking>0:
 		drinking-=dt
 		g.player.elbows[1].rotation.x=-2.2
+	var break_sq=c.breakImpulse*c.breakImpulse
 	for v in bus.damage:
 		if not v.visible:continue
 		var d=bus.damage[v]
 		if d.coast==Vector3.ZERO and v.position.distance_squared_to(g.pos)>bus.district_range_squared():continue
 		var velocity=Vector3.ZERO
-		if d.coast.length()>.01:
+		if d.coast.length_squared()>.0001:
 			velocity=d.coast
 			var next=v.position+velocity*dt
 			var contact=g.vehicle_contact(v,next,v.rotation.y)
@@ -109,7 +98,7 @@ func tick(dt):
 				bus.crash(v,velocity,contact)
 				d.coast=Vector3.ZERO
 		else:velocity=bus.vehicle_velocity(v)
-		if velocity.length()<c.breakImpulse:continue
+		if velocity.length_squared()<break_sq:continue
 		var half=g.Actors.size_of(v)
 		for prop in bus.props:
 			if not prop.node.visible:continue
@@ -117,9 +106,15 @@ func tick(dt):
 			if hit:
 				prop.strike(velocity,true)
 				d.process_solid(velocity,hit.normal,hit.point,true)
-		for support in g.district.supports.values():
-			if support.broken or support.at.distance_squared_to(v.position)>12:continue
-			var hit=g.SolidContact.prop_contact(v,support.at,half,.105,velocity)
-			if hit:
-				g.district.break_support(support,velocity)
-				d.process_solid(velocity,hit.normal,hit.point,true)
+		var cx=floori(v.position.x/16.0)
+		var cz=floori(v.position.z/16.0)
+		for ox in range(-1,2):
+			for oz in range(-1,2):
+				var bucket=g.district.support_grid.get(Vector2i(cx+ox,cz+oz))
+				if bucket==null:continue
+				for support in bucket:
+					if support.broken or support.at.distance_squared_to(v.position)>12:continue
+					var hit=g.SolidContact.prop_contact(v,support.at,half,.105,velocity)
+					if hit:
+						g.district.break_support(support,velocity)
+						d.process_solid(velocity,hit.normal,hit.point,true)

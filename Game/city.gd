@@ -1,215 +1,232 @@
 extends RefCounted
+# Street-level interpretation of the city-centre tiles from Building City Dashboards.
 const Kit=preload("res://kit.gd")
-const DARK="312637"
-const IVORY="ffe2b8"
-const GLASS="314156"
-const WALLS=["cf715b","81bdb3","efad63","df8875","86aabb","e9bc86","d89090"]
-const SHOPS=[
- ["चाय टपरी","CHAI TAPRI","14796a"],["राजा सिनेमा","RAJA CINEMA","9c2952"],
- ["भारत वस्त्र","BHARAT TEXTILES","255a95"],["शर्मा स्वीट्स","SHARMA SWEETS","be323e"],
- ["गुलाब ढाबा","GULAB DHABA","db4d21"],["मोती ज्वेलर्स","MOTI JEWELLERS","79274b"],
- ["किराना स्टोर","KIRANA STORE","267657"],["लक्ष्मी मोटर्स","LAXMI MOTORS","2d486f"]]
+const Map=preload("res://dublin/map.gd")
+const IRON="26353b"
+const STONE="d8c7a9"
+const WHITE="ede4c8"
+const GOLD="f6bc49"
+var k
+var host
 var rng=RandomNumberGenerator.new()
+
 func build(parent):
-	rng.seed=529
-	var world=parent.combat.world
-	world.box(Vector3(0,-.15,0),Vector3(240,.3,240),"CONCRETE")
-	world.box(Vector3(-8.49,.72,4.9),Vector3(1.52,1.38,4),"WOOD_SOLID")
-	world.box(Vector3(-16,10,-16),Vector3(8,20,8),"CONCRETE",null,Basis(Vector3.UP,PI/4))
-	for column in [-55,-31,-10,10,31,55]:
-		world.box(Vector3(column,4,-59),Vector3(1.21,8,1.38),"CONCRETE")
-	var k=Kit.new(parent)
-	k.put(0,-0.15,0,240,0.3,240,"514d58")
-	for side in 2:
-		k.frame=Transform3D(Basis(Vector3.UP,side*PI/2),Vector3.ZERO)
-		for x in [-52,0,52]:
-			for z in [-26,26]:
-				for j in range(-15,16,5):
-					k.put(x,0.013,z+j,0.14,0.018,2.31,IVORY)
-				for s in [-1,1]:
-					k.put(x+s*6.66,0.014,z,0.107,0.014,36,"ffcc62")
-					for j in range(-18,18):
-						k.put(x+s*7.22,0.095,z+j+0.5,0.32,0.19,1,DARK if j%2 else "ffb73e")
-					for j in range(-5,6):
-						k.put(x+j*1.14,0.013,z+s*16.6,0.56,0.014,2.43,"ddd0b7")
-				# sagging phone cables on concrete utility poles
-				for s in [-1,1]:
-					var px=x+8.1*s
-					for j in [-14,14]:
-						world.box(k.frame*Vector3(px,3.65,z+j),Vector3(.19,7.3,.19),"METAL")
-						var light=k.frame*Vector3(px-s*1.8,5.88,z+j)
-						world.boxes.back().support=light
-						parent.cycle.lamps.append(light)
-					for line in 3:
-						var last=Vector3(px+line*0.53-0.51,6.79,z-14)
-						for j in range(1,11):
-							var p=Vector3(last.x,6.79-sin(j*PI/10)*(1.12+line*0.28),z-14+j*2.8)
-							k.bar(last,p,0.036,DARK)
-							last=p
-		# row of buildings around the playable streets
+	host=parent
+	k=Kit.new(parent)
+	rng.seed=2157
+	parent.combat.world.box(Vector3(0,-.16,0),Vector3(768,.32,768),"CONCRETE")
+	boulevard()
+	quays()
+	viaduct()
+	landmarks()
+	frontages()
+	stall()
+	k.finish()
+
+func obstacle(p,size,material="CONCRETE"):
+	host.combat.world.box(p,size,material)
+	host.combat.world.boxes.back()["nav"]=true
+
+func strip(a,b,width,color,y=.012):
+	var delta=b-a
+	var p=(a+b)*.5
+	k.put(p.x,y,p.y,width,.009,delta.length(),color,"box",0,atan2(delta.x,delta.y))
+
+func boulevard():
+	# Sandstone kerbs, tram tracks, bus lanes, pedestrian refuges and crossings.
+	for s in [-1,1]:
+		for z in range(-364,207,8):
+			if abs(z+127)<12 or abs(z-35)<12 or abs(z-123)<10 or abs(z-200)<9:continue
+			k.put(10.3*s,.008,z,.11,.012,7.95,GOLD)
+			k.put(10.05*s,.008,z,.11,.012,7.95,GOLD)
+			k.put(6.98*s,.009,z,.135,.012,4.25,WHITE)
+			k.put(.22*s,.008,z,.121,.012,7.97,WHITE)
+			for x in [7.82,9.26]:k.put(x*s,.015,z,.084,.02,7.98,"bdbcc4")
+		for z in range(-302,102,28):
+			if abs(z+127)<9 or abs(z-34)<9:continue
+			var point=Vector3(s*11.95,0,z)
+			var light=point+Vector3(-s*1.8,5.88,0)
+			obstacle(point+Vector3.UP*3.65,Vector3(.19,7.3,.19),"METAL")
+			host.combat.world.boxes.back().support=light
+			host.cycle.lamps.append(light)
+			if (z<-100 or z> -65 or s==1) and abs(z)>20 and abs(z-32)>17 and not (s==1 and z==62):
+				tree(s*13.6,z+7)
+		for z in [-239,-166,-112,-58,-12,54,108]:
+			k.put(11.35*s,3.05,z,.1,6.1,.1,IRON,"round")
+			k.put(11.35*s,5.58,z,.34,.94,.24,IRON)
+			for i in 3:k.put(11.35*s,5.26+.28*i,z+.121,.175,.175,.06,["48ceb1","cc791b","9a2730"][i],"lit")
+
+			for i in 3:k.put(11.35*s,4.71-i*.55,z,.12,.55,.86,["159758","fff6e7","ef832d"][i])
+		for z in range(-300,112,28):
+			k.put(8.53*s,6.26,z,.028,.028,28,IRON)
+			k.put(0,6.3,z,23.7,.024,.024,IRON)
+	for z in [-201,-139,-116,21,47,112,132,195]:
+		for x in range(-10,11,2):k.put(x,.016,z,.93,.011,3.1,"d5d2c6")
+	for z in [-127,35]:
+		for x in range(-342,343,7):
+			if abs(x)>15:k.put(x,.012,z if z<0 or x>0 else z+maxf(-22,.066*x),2.9,.015,.1,WHITE)
+	for z in [-282,-211,-159,-101,-72,-30,1,68,98]:
+		if abs(z-95)<8:continue
 		for s in [-1,1]:
-			for j in range(-7,8):
-				var h=rng.randf_range(6,18)
-				world.box(k.frame*Vector3(69*s,h*.5,j*9),Vector3(12,h,8.95),"CONCRETE",null,k.frame.basis)
-				k.put(69*s,h*0.5,j*9,12,h,8.95,WALLS[rng.randi()%7])
-				k.put(69*s,h,j*9,12.4,0.36,9,IVORY)
-				for y in range(2,int(h),3):
-					for w in [-2.6,0,2.6]:
-						k.put(62.97*s,y,j*9+w,0.15,1.65,1.63,GLASS)
-						k.put(62.85*s,y+0.86,j*9+w,0.6,0.1,1.93,IVORY)
-			for z in [-52,0,52]:
-				for i in range(-6,7):
-					k.put(z+i,0.47,60*s,0.96,0.9,0.62,"fcac32" if i%2 else DARK)
-	k.frame=Transform3D.IDENTITY
-	for x in [-26,26]:
-		for z in [-26,26]:
-			k.put(x,0.078,z,37.6,0.15,37.6,"c39983")
-			world.box(Vector3(x,.078,z),Vector3(37.6,.15,37.6),"CONCRETE")
-			world.box(Vector3(x,3,z),Vector3(31.4,6,31.4),"CONCRETE")
-			block(parent,x,z)
-	for z in [15,-36,39]:
-		for i in range(-14,15):
-			var x=i*0.68
-			var y=5.7+x*x*0.019
-			k.put(x,y,z,0.73,0.028,0.049,DARK,"box",0,0,x*0.038)
-			k.put(x,y-0.27,z,0.54,0.56,0.046,["ff5949","ffbd36","109888","ea3960"][(i+14)%4],"cap",PI)
-			if i%2:k.put(x,y+0.08,z,0.143,0.15,0.143,"fff5a1","light")
-	for x in [-1,1]:
-		for z in [-1,1]:
-			palm(k,x*9.28,z*19)
-			palm(k,x*36,z*9.2)
-	tower(k)
-	metro(k)
-	stall(k)
-	for p in [Vector3(-8.19,0,22.5),Vector3(8.19,0,-31.6),Vector3(43.8,0,18)]:
-		world.box(p+Vector3.UP*.68,Vector3(1.42,1.35,2.42),"WOOD_SOLID")
-		fruit_cart(k,p)
-	k.finish()
+			k.put(s*4.4,.012,z,.16,.014,3,WHITE)
+			for t in [-1,1]:k.put(s*4.4+.28*t,.013,z+1.16*s,.16,.014,1.07,WHITE,"box",0,-t*s*.58)
+	for z in [-280,-231,-181,-99,-61,-7,76]:
+		for x in [-1,1]:k.put(x*10.55,.012,z,.26,.009,1.45,GOLD)
 
-func fruit_cart(k,p):
-	k.frame=Transform3D(Basis.IDENTITY,p)
+func tree(x,z):
+	if Map.normal(Vector3(x,0,z),.7)!=Vector3.ZERO:return
+	k.put(x,.055,z,1.35,.11,1.35,"766556","round")
+	k.put(x,1.69,z,.28,3.36,.28,"6a4836","round")
+	for i in 6:
+		var a=i*TAU/6.
+		var size=rng.randf_range(1.88,2.65)
+		k.put(x+cos(a)*.89,3.87+rng.randf_range(-.38,.71),z+sin(a)*.89,size,size*1.25,size,["577648","66834b","7b9145","89a04f","435f41","566e3c"][i],"orb")
+	k.put(x,5.2,z,2.57,2.54,2.63,"84974e","orb")
+
+func baluster(x,z):
+	k.put(x,.53,z,.48,1.08,.48,STONE)
+	k.put(x,1.16,z,.64,.19,.64,WHITE)
+	k.put(x,2.96,z,.14,3.54,.14,IRON,"round")
+	k.put(x,1.71,z,.27,.87,.27,IRON,"round")
+	for side in [-1,0,1]:
+		k.put(x+.56*side,4.31,z,.68,.074,.075,IRON)
+		k.put(x+.57*side,4.69+.36*(1-abs(side)),z,.38,.56,.38,"ffebba","lamp")
+		k.put(x+.57*side,5.05+.36*(1-abs(side)),z,.58,.27,.58,IRON,"cap")
+
+func quays():
+	for line in [Map.NORTH,Map.SOUTH]:
+		for x in range(-380,380,2):
+			var z=Map.bank_at(line,float(x))
+			var open=false
+			for passway in Map.CROSSINGS:
+				if abs(x-passway.x)<=passway.y:open=true
+			if open:continue
+			var a=Vector2(x-1,Map.bank_at(line,x-1))
+			var b=Vector2(x+1,Map.bank_at(line,x+1))
+			strip(a,b,.51,"958973",.29)
+			k.put(x,.38,z,.55,.76,2.03,"897d71","box",0,atan2(b.x-a.x,b.y-a.y))
+			k.put(x,.82,z,.68,.14,2.08,STONE,"box",0,atan2(b.x-a.x,b.y-a.y))
+			if x%24==0:
+				baluster(x,z)
+				tree(x,z+(-2 if line==Map.NORTH else 2))
+	for passway in Map.CROSSINGS:
+		for side in [-1,1]:
+			var x=passway.x+passway.y*side
+			var a=Map.bank_at(Map.NORTH,x)
+			var b=Map.bank_at(Map.SOUTH,x)
+			var hue="f6edda" if passway.x==-263 else STONE
+			for y in [.14,.97]:k.put(x,y,(a+b)*.5,.41,.21,b-a,hue)
+			var n=ceili((b-a)*2.)
+			for i in n:
+				var z=lerpf(a,b,i*1./n)
+				if i%26==0:baluster(x,z)
+				else:k.put(x,.55,z,.199,.84,.199,hue,"round")
+		if passway.x==-263:
+			for s in [-1,1]:
+				for z in [165,184,202]:
+					for j in 16:
+						var a=j*PI/16.
+						var b=(j+1)*PI/16.
+						k.bar(Vector3(-263+2.35*s,1+4*sin(a),z-8*cos(a)),Vector3(-263+2.35*s,1+4*sin(b),z-8*cos(b)),.17,WHITE)
+					k.put(-263,5,z,4.93,.14,.16,WHITE)
+	for bank in [Map.NORTH,Map.SOUTH]:
+		for x in range(-314,315,6):
+			var y=Map.bank_at(bank,x)+(-10 if bank==Map.NORTH else 10)
+			if abs(x)>21 and abs(x-125)>12:strip(Vector2(x,y),Vector2(x+2.8,y+Map.bank_at(bank,x+2.8)-Map.bank_at(bank,x)),.14,WHITE)
+	for x in [-237,-132,-65,54,210,284]:
+		var y=Map.bank_at(Map.SOUTH,x)-5.
+		k.put(x,.22,y,9.4,.89,2.87,"293749","cap")
+		k.put(x,.86,y,6.7,.73,2.32,WHITE)
+		k.put(x,1.46,y,3.95,.63,2.05,"477283")
+		k.put(x,1.82,y,4.17,.16,2.28,"bf5337")
+
+func viaduct():
+	# Open steel girders carry the railway over the quays at the eastern edge.
 	for s in [-1,1]:
-		for t in [-1,1]:
-			k.put(s*0.56,0.53,t*0.85,0.78,0.105,0.78,DARK,"round",0,0,PI/2)
-			k.put(s*0.56,0.53,t*0.85,0.58,0.119,0.58,"d89b68","round",0,0,PI/2)
-		k.put(0,1.46,s*1.04,0.068,2.45,0.068,DARK)
-	k.put(0,0.997,0,1.39,0.26,2.37,"b06235")
-	k.put(0,2.76,0,1.98,0.18,2.75,"ea5840")
-	for i in range(-3,4):k.put(0,2.61,i*0.388,1.97,0.19,0.386,"ffbe38" if i%2 else "da4834")
-	for j in 3:
-		var col=["f04c30","ffb52a","88b638"][j]
-		for x in 6:
-			for z in 3:k.put(x*0.207-0.51,1.23,j*0.73+z*0.214-0.95,0.219,0.213,0.22,col,"orb")
-		for x in 5:k.put(x*0.207-0.407,1.38,j*0.73-0.75,0.221,0.22,0.22,col,"orb")
+		var x=312+s*4.1
+		for y in [6.9,10.6]:k.put(x,y,156,.38,.42,136,"374a43")
+		for j in 34:
+			k.put(x,8.75,90+4*j,.23,5.31,.22,"4a5a50","box",.823 if j%2 else -.823)
+			k.put(x,8.75,88+4*j,.28,3.76,.28,"273930")
+		for z in [134,155,176]:k.put(x,3.4,z,2.4,6.8,3.9,"887764","round")
+	k.put(312,6.72,156,8.44,.64,136,"394846")
+
+func landmarks():
+	# Tapered 120 m Spire with a lit tip at Henry Street.
+	k.put(0,.11,-127,5.3,.22,5.3,"7c807e","round")
+	k.put(0,60,-127,3.,120.,3.,"dce3df","needle")
+	k.put(0,118.4,-127,.115,3.25,.115,"fbf6db","lamp")
+	obstacle(Vector3(0,60,-127),Vector3(3,120,3),"METAL")
+	# O'Connell monument on the central island.
+	for level in [[0.21,6.,.42],[.67,5.,.52],[1.28,4.15,.73],[2.52,3.36,1.81],[4.16,2.57,1.48],[5.,3.,.32]]:
+		k.put(0,level[0],95,level[1],level[2],level[1],"a69682","round")
+	k.put(0,6.36,95,1.19,2.73,1.09,"354e46","cap")
+	k.put(0,7.91,95,.59,.74,.68,"43554c","orb")
+	obstacle(Vector3(0,3.5,95),Vector3(5.,7,5.))
+	# The GPO entrance sits over the measured portico footprint.
+	k.frame=Transform3D(Basis(Vector3.UP,PI/2),Vector3(-13.59,0,-86))
+	k.put(0,7.55,0,27.7,15.1,.64,"c7b79f")
+	for x in [-11,-6.6,-2.2,2.2,6.6,11]:
+		k.put(x,6.11,.88,1.25,12.22,1.25,"e7d7b7","round")
+		for y in [.33,11.78]:k.put(x,y,.88,1.84,.67,1.84,STONE)
+	for x in [-8.8,-4.4,0,4.4,8.8]:
+		k.put(x,3.06,.38,2.47,6.12,.15,"273d41")
+		k.put(x,8.22,.38,2.47,2.85,.15,"4e6269")
+	k.put(0,12.95,.75,27,1.77,2.73,STONE)
+	k.sign_at(0,12.96,2.14,"G E N E R A L    P O S T    O F F I C E",.74,"40392d")
+	for i in range(-25,26):
+		var h=4.72-.182*abs(i)
+		k.put(i*.51,13.81+h*.5,.81,.52,h,1.85,"c1ad92")
+	for s in [-1,1]:k.put(6.8*s,16.,1.06,14.6,.46,2.82,WHITE,"box",0,0,-s*.344)
+	k.put(0,21.51,0,.10,7.45,.10,IRON)
+	for i in 3:k.put(1.43*i+.76,24.05,0,1.44,2.06,.095,["159759","fffdf2","f88a35"][i])
 	k.frame=Transform3D.IDENTITY
+	obstacle(Vector3(-13.18,6,-86),Vector3(2.4,12,27.7))
 
-func block(parent,x,z):
-	var k=Kit.new(parent)
-	k.put(x,3,z,31.4,6,31.4,"ab6e62")
-	for face in 4:
-		var a=face*PI/2
-		var basis=Basis(Vector3.UP,a)
-		for j in [-1,0,1]:
-			var center=Vector3(x,0,z)+basis*Vector3(10.42*j,0,15.66)
-			k.frame=Transform3D(basis,center)
-			var floors=rng.randi_range(1,3)
-			if center.z>0 and abs(center.x)<11:floors=1 if j==1 else 2
-			var h=4+floors*3.12
-			var c=WALLS[rng.randi()%7]
-			var shop=SHOPS[rng.randi()%8]
-			if x==26 and z==26 and face==3:shop=SHOPS[j+1]
-			if x==-26 and z==26 and face==1:shop=SHOPS[j+4]
-			parent.combat.world.box(k.frame*Vector3(0,h/2,-3.21),Vector3(10.39,h,6.42),"CONCRETE",null,k.frame.basis)
-			k.put(0,h/2,-3.21,10.39,h,6.42,c)
-			k.put(0,h,-3.1,10.54,0.29,6.93,IVORY)
-			k.put(0,h+0.49,0,10.38,0.9,0.2,c)
-			if rng.randf()>0.4:
-				k.put(2,h+1.08,-1.98,1.91,2.07,1.91,DARK,"round")
-				for yy in [0.4,1.6]:k.put(2,h+yy,-1.98,2,0.1,2,"54414a","round")
-			for f in floors:
-				var y=5.55+f*3.12
-				for w in [-3.28,0,3.28]:
-					k.put(w,y,0.048,1.97,2.04,0.12,IVORY)
-					var occupied=rng.randf()<0.32
-					k.put(w,y,0.14,1.77,1.86,0.093,GLASS,"window" if occupied else "box")
-					k.put(w,y,0.2,0.08,1.93,0.064,DARK)
-					k.put(w,y+1.06,0.31,2.29,0.12,0.66,IVORY)
-				if f%2==0:
-					k.put(0,y-1.26,0.56,10.42,0.17,1.36,IVORY)
-					for off in [-0.9,-0.34]:k.put(0,y+off,1.17,10.33,0.066,0.064,DARK)
-					for n in range(-10,11):k.put(n*0.51,y-0.76,1.175,0.037,0.9,0.037,DARK)
-					k.put(2,y-1,0.82,0.6,0.47,0.53,"b25231","cap",PI)
-					k.put(2,y-0.61,0.82,1.03,0.74,0.81,"488555","orb")
-			k.put(0,1.54,0.047,9.58,2.88,0.16,DARK)
-			for w in [-3.18,3.18]:
-				k.put(w,1.41,0.16,2.86,2.46,0.1,"476571")
-				for n in 3:
-					k.put(w,0.61+n*0.62,0.27,2.91,0.092,0.34,"915a40")
-					for t in 5:k.put(w-1+t*0.47,0.8+n*0.62,0.27,0.29,0.34,0.24,["ffb633","c34a2c","61945c","e4c689"][(t+n)%4])
-			k.put(0,3.49,0.278,10.13,1.638,0.43,shop[2])
-			k.sign_at(0,3.76,0.512,shop[0],0.76)
-			k.sign_at(0,3.081,0.517,shop[1],0.42)
-			for t in range(-6,7):
-				var stripe=shop[2] if t%2 else IVORY
-				k.put(t*0.762,2.588,0.922,0.762,0.116,1.91,stripe,"box",0.218)
-				k.put(t*0.762,2.302,1.83,0.762,0.237,0.101,stripe)
-	k.finish()
-
-func palm(k,x,z):
-	k.put(x,4,z,0.43,8,0.43,"774830","cap")
-	for i in 11:
-		var r=i*TAU/11
-		var v=Vector3(sin(r),0,cos(r))
-		var top=Vector3(x,7.87,z)
-		var mid=top+v*1.74+Vector3.UP*(0.61+i%3*0.28)
-		var col="267054" if i%2 else "5c823b"
-		k.bar(top,mid,0.33,col)
-		k.put(mid.x,mid.y,mid.z,0.9,0.23,2.5,col,"orb",0.11,r)
-		var p=mid+v*1.26-Vector3.UP*0.58
-		k.put(p.x,p.y,p.z,0.61,0.2,1.78,col,"orb",0.79,r)
-
-func tower(k):
-	k.frame=Transform3D(Basis(Vector3.UP,PI/4),Vector3(-16,0,-16))
-	for spec in [[10,8,20,"be674a"],[13,9,0.45,IVORY],[19,9,0.5,IVORY],[21,6,4,"d88959"],[23,7,0.55,IVORY]]:
-		k.put(0,spec[0],0,spec[1],spec[2],spec[1],spec[3])
+func frontages():
+	var names=["LIFFEY BOOKS","THE HARP","BREW & CO.","DUBLIN POST","THE PRINT ROOM","CLADDAGH","DUBLIN  •  GIFTS","THE NORTH STAR","O'NEILL'S","THE QUAYS","FÁILTE","RIVER COFFEE","THE ARCADE","CAMDEN MUSIC","PHARMACY","DUBLIN BAKERY"]
+	var i=0
+	for side in [-1,1]:
+		for z in [-283,-259,-231,-211,-179,-161,-110,-68,-28,1,15,56,75,89,105]:
+			var x=10.
+			while x<28 and Map.normal(Vector3(x*side,0,z),.1)==Vector3.ZERO:x+=.1
+			if x>=28:continue
+			k.frame=Transform3D(Basis(Vector3.UP,-PI/2*side),Vector3((x-.32)*side,0,z))
+			var color=["11413b","682934","273746","19352f","4d2839"][i%5]
+			k.put(0,3.6,0,9.28,1.09,.48,color)
+			k.put(0,4.18,0,9.42,.15,.66,STONE)
+			k.put(0,3.04,0,9.42,.115,.61,GOLD)
+			k.sign_at(0,3.6,.255,names[i%names.size()],.56,"ffdc8b")
+			for j in [-1,1]:k.put(j*4.43,1.5,0,.34,3.,.45,color)
+			if i%3!=0:
+				for j in range(-8,9):
+					k.put(.48*j,2.84,.64,.48,.104,1.27,WHITE if j%2 else color,"box",.28)
+					k.put(.48*j,2.55,1.23,.48,.28,.085,WHITE if j%2 else color)
+			if i%4==1:
+				k.bar(Vector3(3,4.65,0),Vector3(3,6.1,2.81),.052,IRON)
+				for j in 3:k.put(3,4.97+.29*j,1.35+j*.56,.055,1.23,.56,["1c864d","fff9db","ed7d31"][j])
+			for j in [-1,1]:
+				k.put(j*3.1,.32,.71,.72,.64,.72,"674530","cap",PI)
+				k.put(j*3.1,.94,.71,.87,.89,.87,"4f712d","orb")
+			i+=1
+	k.frame=Transform3D.IDENTITY
 	for s in [-1,1]:
-		k.put(s*3.58,10,4,0.51,20,0.5,IVORY)
-		k.put(s*3.58,20.42,3.65,1.25,2.3,1.25,"cb764f","round")
-		k.put(s*3.58,21.75,3.65,1.56,1.72,1.56,IVORY,"orb")
-	for x in [-2,0,2]:
-		k.put(x,21,3,1.15,2.3,0.14,GLASS)
-		k.put(x,22.17,3,1.15,1.15,0.17,GLASS,"orb")
-	k.put(0,23.31,0,6.8,6.35,6.8,"ffb66d","orb")
-	k.put(0,27.21,0,0.19,2.78,0.19,"da8339","cap")
-	k.put(0,16,4.12,5.08,0.29,5.08,DARK,"round",PI/2)
-	k.put(0,16,4.31,4.69,0.12,4.69,"ffdf95","round",PI/2)
-	for j in 12:k.put(2*sin(j*PI/6),16+2*cos(j*PI/6),4.4,0.1,0.24,0.07,DARK,"box",0,0,-j*PI/6)
-	k.bar(Vector3(0,16,4.43),Vector3(-0.45,17.78,4.43),0.139,DARK)
-	k.bar(Vector3(0,16,4.44),Vector3(1.14,16.75,4.44),0.17,DARK)
-	k.put(0,7,4.07,5.6,8,0.18,GLASS)
-	k.sign_at(0,11.84,4.31,"NAGAR PALIKA",0.59)
-	k.frame=Transform3D.IDENTITY
+		for pos in [[-128,"HENRY ST"],[35,"ABBEY ST"],[115,"O'CONNELL BRIDGE"]]:
+			var x=s*12.2
+			k.put(x,1.89,pos[0],.09,3.78,.09,IRON)
+			k.put(x,3.64,pos[0],3.55,.69,.108,"214473")
+			k.sign_at(x,3.66,pos[0]+.064,pos[1],.253,"fff9e2")
+			k.sign_at(x,3.66,pos[0]-.064,pos[1],.253,"fff9e2",PI)
 
-func metro(k):
-	for x in [-55,-31,-10,10,31,55]:
-		k.put(x,4,-59,1.21,8,1.38,"a5908a")
-		k.put(x,7.6,-59,2,1.4,4.15,"c1a694")
-	k.put(0,8.7,-59,164,1.08,4.89,"c8b3a1")
-	for x in [-32,-20,-8,4]:
-		k.put(x,10.9,-59,11.78,3.2,3.12,"e9e5d7")
-		k.put(x,10.02,-57.39,11.78,0.36,0.16,"2777a8")
-		for t in range(-3,4):k.put(x+t*1.55,11.33,-57.39,1.11,1.13,0.1,GLASS)
-
-func stall(k):
-	k.frame=Transform3D(Basis(Vector3.UP,PI/2),Vector3(-8.49,0,4.9))
-	k.put(0,0.71,0,3.85,1.15,1.41,"218882")
-	k.put(0,1.29,0,4,0.16,1.52,"865238")
-	for x in [-1.82,1.82]:
-		k.put(x,1.69,0,0.097,3.2,0.1,DARK)
-	for t in range(-5,6):k.put(t*0.399,2.88,0,0.399,0.142,2.15,"ff8951" if t%2 else IVORY,"box",0.13)
-	k.put(0,3.33,0,3.9,0.79,0.24,"ffe796")
-	k.sign_at(0,3.33,0.14,"CHAI TAPRI",0.56,"913128")
-	for x in [-1.2,-0.6]:k.put(x,1.687,0,0.502,0.64,0.52,"c5b4a0","round")
-	for x in range(5):k.put(0.24*x+0.31,1.49,0.33,0.15,0.225,0.15,IVORY,"cap",PI)
+func stall():
+	k.frame=Transform3D(Basis(Vector3.UP,PI/2),Vector3(Map.STALL.x,0,Map.STALL.y))
+	k.put(0,.65,0,3.8,1.3,1.46,"1a584f")
+	k.put(0,1.34,0,4,.1,1.68,STONE)
+	for s in [-1,1]:k.put(1.8*s,1.64,0,.1,3.28,.1,IRON)
+	for i in range(-5,6):k.put(.38*i,2.89,0,.38,.15,2.04,"215d50" if i%2 else WHITE,"box",.11)
+	k.put(0,3.28,0,4.3,.76,.25,"113328")
+	k.sign_at(0,3.29,.135,"LIFFEY  •  CHAI",.44,"ffda86")
+	for i in 5:k.put(i*.44-.87,1.53,.3,.15,.25,.15,WHITE,"cap",PI)
+	obstacle(Vector3(Map.STALL.x,.74,Map.STALL.y),Vector3(1.55,1.48,4.),"WOOD_SOLID")
 	k.frame=Transform3D.IDENTITY
 

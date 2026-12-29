@@ -3,16 +3,17 @@ extends "res://main.gd"
 var p
 var cop
 var steps=0
-var start=Vector3(-8.2,.155,27.5)
-var end=Vector3(-8.2,.155,17.5)
-var reported=Vector3(25,0,8)
+var start=Vector3(-15.,0,67.5)
+var end=Vector3(-15.,0,57.5)
+var patrol_start
+var reported=Vector3(17,0,8)
 
 func _ready():
 	super._ready()
 	test=true
 	for n in people:n.hide()
 	for v in fleet:v.hide()
-	pos=Vector3(38,0,43)
+	pos=Vector3(88,0,-16)
 	p=city.pedestrians[people[0]]
 	city.population.wake(p.actor,start)
 	p.goal=end
@@ -34,9 +35,11 @@ func _physics_process(dt):
 	if steps==600:
 		print("Positions ",p.actor.position," ",cop.position)
 		assert(p.actor.position.distance_to(end)<.65 and cop.position.distance_to(reported)<1)
+		patrol_start=p.actor.position
 		p.change("WALK")
 	if steps==670:
-		assert(p.ai.navigator.walking and p.actor.position.distance_to(end)>1)
+		print("Patrol ",p.actor.position,p.ai.navigator.walking,p.ai.navigator.destination)
+		assert(p.ai.navigator.walking and p.actor.position.distance_to(patrol_start)>1)
 		p.flee(Vector3.BACK)
 	if steps==700:
 		assert(p.ai.navigator.mode=="Flee")

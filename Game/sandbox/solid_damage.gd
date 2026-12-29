@@ -173,12 +173,7 @@ func transition(zone,step,point):
 			if nearest and rng.randf()<tuning.tireBlowoutChance:blow_out(nearest)
 		if step==5:spin=tuning.spinRate*(-1 if zone==Zone.LEFT else 1)
 	for w in profile.wheel_map:
-		var center_front=zone==Zone.FRONT and w.is_center_wheel and w.axle==zone
-		if center_front and step==4:
-			blow_out(w)
-			steering_lock=true
-			grip=minf(grip,.42)
-		if (center_front and step==4) or (step==5 and (w.axle==zone or w.zone_side==zone)):
+		if step==5 and (w.axle==zone or w.zone_side==zone):
 			w.locked=true
 			axle_lock=true
 			speed_factor=minf(speed_factor,tuning.lockedSpeedFactor)

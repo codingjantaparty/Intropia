@@ -80,6 +80,18 @@ func honk():
 func scan():
 	obstacles.clear()
 	bounds.clear()
+	if bus._scan_active:
+		var src_a=bus._scan_actors
+		var src_b=bus._scan_bounds
+		for i in src_a.size():
+			var act=src_a[i]
+			if act==v:continue
+			var b=src_b[i]
+			var lim=10.0 if b.z>.5 else 9.0
+			if absf(b.x-lane)>lim:continue
+			obstacles.append(act)
+			bounds.append(b)
+		return
 	if not g.driving and g.player.visible:add_person(g.player)
 	for n in g.combat.targets:
 		if n.visible and g.combat.world.hurtboxes.has(n.get_instance_id()):add_person(n)
@@ -135,7 +147,7 @@ func pose_at(s):
 func fits(pose,margin):
 	var p=pose.origin
 	var ext=pose.basis.x.abs()*half.x+pose.basis.z.abs()*half.y
-	if absf(p.x-roundf(lane/52)*52)+ext.x>c.roadHalfWidth:return false
+	if absf(p.x)+ext.x>11 or not g.clear_at(p,half.x+margin):return false
 	for b in bounds:
 		if absf(p.x-b.x)>=ext.x+b.z+margin or absf(p.z-b.y)>=ext.z+b.w+margin:continue
 		if b.z>.5:return false
@@ -152,7 +164,7 @@ func plan(index):
 	progress=-backup
 	merge_at=maxf(c.passLength,distance+backup+b.w+half.y+.9)
 	if maxf(absf(start_z),absf(start_z+sign_z*(merge_at+c.passLength)))>c.roadEnd:return
-	var inward=-signf(lane-roundf(lane/52)*52)
+	var inward=-signf(lane)
 	if inward==0:inward=1
 	for side in [inward,-inward]:
 		offset=side*maxf(c.swerving,side*(b.x-lane)+half.x+b.z+c.passMargin)
@@ -310,7 +322,7 @@ func advance(dt):
 		speed=0
 	var pose=v.transform
 	pose.origin.z+=sign_z*travel
-	if absf(pose.origin.z)>c.roadEnd:
+	if pose.origin.z>260 or pose.origin.z< -270:
 		v.hide()
 		speed=0
 		return

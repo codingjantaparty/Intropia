@@ -76,7 +76,7 @@ func perform(intent,dt):
 			if mode!=intent or flat_distance(destination)<.65 or blocked>1:
 				destination=sidewalk_endpoint()
 				mode=""
-			travel(intent,destination,.99 if actor.get_meta("kind")==game.Actors.OLD_WOMAN else 1.3)
+			travel(intent,destination,1.3)
 		"Observe":
 			suspend()
 			pedestrian.observe(dt)
@@ -85,23 +85,29 @@ func perform(intent,dt):
 func flat_distance(point):
 	return (point-actor.position).slide(Vector3.UP).length()
 
-# Gulabpur's roads are on a 52 m grid. Walk between the two corners
-# of the closest pavement, keeping the initial direction on first use.
+# Probe both directions along actual street edges instead of guessing a grid.
 func sidewalk_endpoint():
 	var p=actor.position
-	var x=snappedf(p.x,52)
-	var z=snappedf(p.z,52)
-	var along_z=absf(absf(p.x-x)-8.3)<=absf(absf(p.z-z)-8.3)
-	var axis=2 if along_z else 0
-	var cross=2-axis
-	var road=x if along_z else z
-	var midpoint=26 if p[axis]>=0 else -26
-	if direction==0:direction=1 if -actor.basis.z[axis]>0 else -1
+	if direction==0:direction=1 if actor.basis.z.z<0 else -1
 	else:direction=-direction
-	if absf(p[axis]-midpoint)>14:direction=1 if p[axis]<midpoint else -1
-	p[axis]=midpoint+direction*15
-	p[cross]=clampf(road+(8.3 if p[cross]>road else -8.3),-44,44)
-	return p
+	var aim=Vector3.BACK*direction
+	if abs(p.x)>21 or p.z>207:
+		aim=(-actor.basis.z).slide(Vector3.UP).normalized()*direction
+	var best=p
+	var score=-INF
+	for angle in [0.,.28,-.28,1.57,-1.57,PI]:
+		var ray=aim.rotated(Vector3.UP,angle)
+		var to=p
+		for step in 28:
+			if not game.clear_at(to+ray,.58):break
+			to+=ray
+		var length=p.distance_to(to)-absf(angle)*2
+		if absf(p.x)<22 and p.z<205 and absf(to.x)<10:length-=15
+		if length>score:
+			score=length
+			best=to
+		if score>=24:break
+	return best
 
 func travel(intent,target,speed):
 	var changed=mode!=intent

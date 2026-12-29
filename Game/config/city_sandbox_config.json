@@ -54,7 +54,7 @@
   "roadHalfWidth": 6.65,
   "pullDelay": 1.5,
   "batDamage": 14,
-  "vehicleHP": {"car": 300, "auto": 200, "patrol": 350},
+  "vehicleHP": {"car": 300, "taxi": 300, "patrol": 350},
   "crash": {
     "safeSpeed": 3.0,
     "damageScale": 0.12,
@@ -65,7 +65,7 @@
   "blastRadius": 8,
   "blastDamage": 65,
   "tireBias": 0.34,
-  "roadEnd": 58,
+  "roadEnd": 312,
   "bailKmh": 10,
   "drag": 4.5,
   "sideLaunch": 3,
@@ -76,10 +76,6 @@
   "gravity": 9.81,
   "safeHeight": 3.5,
   "fallDamage": 6,
-  "staminaMax": 100,
-  "sprintDrain": 13,
-  "batDrain": 14,
-  "regen": 10,
   "chaiCost": 20,
   "chaiHealth": 35,
   "chaiRange": 2.25,
@@ -95,28 +91,28 @@
   "props": [
 	[
 	  "chair",
-	  -7.1,
-	  6.9
+	  -66.0,
+	  156.0
 	],
 	[
 	  "crate",
-	  -7.14,
-	  21
+	  18.0,
+	  166.0
 	],
 	[
 	  "cone",
-	  -5.8,
-	  25
+	  12.0,
+	  124.0
 	],
 	[
 	  "barricade",
-	  6.3,
-	  11
+	  -12.0,
+	  124.0
 	],
 	[
 	  "pole",
-	  6.7,
-	  19
+	  14.0,
+	  186.0
 	]
   ],
   "witnessRange": 25,
@@ -157,8 +153,8 @@
 	  38
 	],
 	[
-	  44,
-	  -7
+	  12,
+	  -157
 	]
   ],
   "thanas": [
@@ -167,8 +163,8 @@
 	  12
 	],
 	[
-	  -44,
-	  -4
+	  88,
+	  35
 	]
   ],
   "fadeTime": 3,

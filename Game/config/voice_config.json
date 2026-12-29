@@ -1,0 +1,8 @@
+{
+  "provider": "livekit",
+  "livekit_url": "",
+  "token_endpoint": "",
+  "proximity_near_m": 6.0,
+  "proximity_far_m": 28.0,
+  "default_push_to_talk": true
+}

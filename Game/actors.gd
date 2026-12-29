@@ -1,20 +1,19 @@
 extends RefCounted
 const Kit=preload("res://kit.gd")
-const OFFICER=5
-const OLD_WOMAN=6
-const CIVILIANS=[OLD_WOMAN,1,2,3,4,0]
+const OFFICER=4
+const CIVILIANS=[0,1,2,3]
 
 static func civilian_kind(index):
 	return CIVILIANS[index%CIVILIANS.size()]
 
 const MODELS=[
 	preload("res://crowd/suit.glb"),preload("res://crowd/office.glb"),
-	preload("res://crowd/boy.glb"),preload("res://crowd/girl.glb"),
-	preload("res://crowd/elder.glb"),null,preload("res://crowd/old_woman.glb")]
+	preload("res://crowd/boy.glb"),preload("res://crowd/girl.glb")]
 const DRIVER_SEAT=Vector3(.36,.801,.199)
+const TAXI_SEAT=Vector3(.337,.72,-.02)
 const PATROL_SEAT=Vector3(.344,.527,.155)
 const KAMRAZ_RADIUS=.378
-const AUTO_SEAT=Vector3(0,.715,-.42)
+const TAXI_RADIUS=.354
 
 static func human(parent,kind):
 	var person=Node3D.new()
@@ -26,18 +25,17 @@ static func human(parent,kind):
 	var rig=model.get_node("Skeleton3D")
 	person.set_meta("rig",rig)
 	person.set_meta("kind",kind)
-	person.set_meta("height",[1.8,1.68,1.66,1.54,1.72,1.86,1.55][kind])
+	person.set_meta("height",[1.8,1.68,1.66,1.54,1.86][kind])
 	person.set_meta("movement_radius",.26)
 	for mesh in rig.get_children():
 		if mesh is MeshInstance3D:
-			mesh.visibility_range_end=46
+			mesh.visibility_range_end=42
 			mesh.extra_cull_margin=.65
-			mesh.lod_bias=.48
+			mesh.lod_bias=.45
 	walk(person,0,0)
 	return person
 
 static func walk(person,phase,weight):
-	if person.get_meta("kind")==OLD_WOMAN:weight=minf(weight*.76,.37)
 	var rig=person.get_meta("rig")
 	for side in [1,-1]:
 		var hip=1 if side==1 else 5
@@ -50,24 +48,25 @@ static func walk(person,phase,weight):
 	person.get_child(0).position.y=absf(sin(phase))*weight*.038
 
 static func driver(parent,kind):
-	var auto_driver=kind==4
+	var is_taxi=parent.get_meta("taxi",false)
 	var person=human(parent,kind)
 	person.name="Driver"
 	for mesh in person.find_children("*","MeshInstance3D",true,false):
-		mesh.visibility_range_end=21
+		mesh.visibility_range_end=18
 		mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var rig=person.get_meta("rig")
-	var factor=.92 if auto_driver else (.91 if kind in [0,OFFICER] else 1.0)
+	var factor=.91 if kind in [0,OFFICER] else (.92 if is_taxi else 1.0)
 	person.scale=Vector3.ONE*factor
-	person.position=(AUTO_SEAT if auto_driver else (PATROL_SEAT if kind==OFFICER else DRIVER_SEAT))-Vector3.UP*rig.get_bone_global_rest(1).origin.y*factor
+	var seat=TAXI_SEAT if is_taxi else (PATROL_SEAT if kind==OFFICER else DRIVER_SEAT)
+	person.position=seat-Vector3.UP*rig.get_bone_global_rest(1).origin.y*factor
 	if kind==1:person.position.y+=.044
 	for hip in [1,5]:
 		rig.set_bone_pose_rotation(hip,Quaternion(Vector3.RIGHT,-1.61))
-		rig.set_bone_pose_rotation(hip+1,Quaternion(Vector3.RIGHT,1.18 if auto_driver else .48))
+		rig.set_bone_pose_rotation(hip+1,Quaternion(Vector3.RIGHT,.48))
 		var compact=parent.get_meta("compact",false)
 		var shoulder=(-.975 if kind==0 else -.908) if compact else -.76
 		rig.set_bone_pose_rotation(hip+2,Quaternion(Vector3.RIGHT,shoulder))
-		var turn=(.18 if auto_driver else (.32 if kind==0 else .27))*(-1 if hip==1 else 1)
+		var turn=(.32 if kind==0 else .27)*(-1 if hip==1 else 1)
 		if compact:turn=(.205 if kind==0 else .09)*(-1 if hip==1 else 1)
 		rig.set_bone_pose_rotation(hip+3,Quaternion(Vector3.UP,turn)*Quaternion(Vector3.RIGHT,-.50 if compact else -1.31))
 	return person
@@ -87,8 +86,8 @@ static func car(parent):
 	vehicle.name="Kamraz"
 	vehicle.set_meta("compact",true)
 	for mesh in vehicle.find_children("*","MeshInstance3D",true,false):
-		mesh.lod_bias=.48
-		mesh.visibility_range_end=56
+		mesh.lod_bias=.35
+		mesh.visibility_range_end=52
 	parent.add_child(vehicle)
 	# Per-end trim follows the damaged bumper instead of hanging in midair.
 	for side in [-1,1]:
@@ -106,40 +105,41 @@ static func car(parent):
 	cabin(vehicle.get_node("Body"))
 	return vehicle
 
-static func auto(parent):
-	# Keep the source FBX-to-glTF correction under the traffic heading.
-	var vehicle=Node3D.new()
+static func taxi(parent):
+	var vehicle=preload("res://vehicles/taxi.glb").instantiate()
+	vehicle.name="Taxi"
+	vehicle.set_meta("taxi",true)
+	for mesh in vehicle.find_children("*","MeshInstance3D",true,false):
+		mesh.lod_bias=.35
+		mesh.visibility_range_end=52
 	parent.add_child(vehicle)
-	var rickshaw=preload("res://vehicles/auto.glb").instantiate()
-	vehicle.add_child(rickshaw)
-	rickshaw.scale*=1.09
-	rickshaw.position.y-=0.009
-	var bars=Kit.new(vehicle)
-	bars.bar(Vector3(0,.69,-.97),Vector3(0,1.025,-.9),.038,"302e32")
-	bars.bar(Vector3(-.32,1.025,-.9),Vector3(.32,1.025,-.9),.032,"23202a")
-	bars.finish()
-	driver(vehicle,4)
+	cabin(vehicle.get_node("Body"))
+	driver(vehicle,0)
 	return vehicle
 
 static func size_of(vehicle):
-	return Vector2(1.0,2.22) if vehicle.has_node("Body") else Vector2(.73,1.4)
+	return Vector2(.92,2.34) if vehicle.get_meta("taxi",false) else Vector2(1.0,2.22)
 
-static func player_driver(body):
-	var driver_model=preload("res://hero.gd").new()
+static func player_driver(body,character=0):
+	var driver_model=preload("res://hero.gd").new(character)
 	body.add_child(driver_model)
 	driver_model.name="SeatedPlayer"
-	configure_seat(driver_model,false)
+	seat_pose(driver_model)
+	driver_model.hide()
+	return driver_model
+
+static func seat_pose(driver_model):
+	configure_seat(driver_model)
 	for i in 2:
 		driver_model.hips[i].rotation.x=1.61
 		driver_model.knees[i].rotation.x=-.48
 		driver_model.shoulders[i].rotation.x=.76
 		driver_model.elbows[i].rotation=Vector3(1.32,(-.21 if i==0 else .21),0)
 	driver_model.grip(true)
-	driver_model.hide()
-	return driver_model
 
-static func configure_seat(model,rickshaw,patrol=false):
-	var factor=.92 if rickshaw else .89
+static func configure_seat(model,patrol=false,is_taxi=false):
+	var factor=.89
 	model.scale=Vector3.ONE*factor
-	model.position=(AUTO_SEAT if rickshaw else (PATROL_SEAT if patrol else DRIVER_SEAT))-Vector3.UP*(.888*factor)
-	for knee in model.knees:knee.rotation.x=-1.18 if rickshaw else -.48
+	var seat=TAXI_SEAT if is_taxi else (PATROL_SEAT if patrol else DRIVER_SEAT)
+	model.position=seat-Vector3.UP*(.888*factor)
+	for knee in model.knees:knee.rotation.x=-.48

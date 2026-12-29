@@ -43,6 +43,11 @@ func tick(dt):
 		if marker.position.distance_to(g.pos)<dest.distance_to(g.pos):dest=marker.position
 	Engine.time_scale=1
 	mode=""
+	if g.room:
+		g.health=100
+		g.recovery_delay=0
+		g.room.request_spawn()
+		return
 	g.reset()
 	g.health=100
 	g.recovery_delay=0

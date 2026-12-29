@@ -1,0 +1,18 @@
+MCV City | Vehicle credits
+
+Kamraz
+Adapted by MCV from RahulD's vehicle model (https://sketchfab.com/rahuld)
+Source https://skfb.ly/oGq76
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Changes include removal of badges, lettering and original texture maps,
+custom paint, wheels, trim, plates and lighting, rescaling and animated parts.
+
+Autorikshaw - Indian Tuk Tuk by bhagathartworks
+https://sketchfab.com/bhagathartworks
+https://sketchfab.com/3d-models/autorikshaw-indian-tuk-tuk-5775d012693741008acff9dad410e92d
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Imported into Godot, scaled and positioned for traffic. Original textures retained.
+
+No affiliation with or endorsement by the original artists or vehicle manufacturers is implied.

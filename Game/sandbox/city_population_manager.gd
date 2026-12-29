@@ -53,10 +53,17 @@ func ring(point):
 
 func spot(lane=null):
 	for i in 96:
-		var x=lane if lane!=null else [-44,-8,8,44].pick_random()
-		var at=Vector3(x,0,randf_range(-c.roadEnd,c.roadEnd))
-		if lane==null and randf()<.5:at=Vector3(at.z,0,x)
-		if lane!=null and absf(at.z)>c.roadEnd-c.sensor:continue
+		var radius=randf_range(c.minSpawnRadius,c.maxSpawnRadius)
+		var at=g.pos.slide(Vector3.UP)+Vector3.RIGHT.rotated(Vector3.UP,randf()*TAU)*radius
+		if lane!=null:
+			at.x=lane
+			if absf(at.x-g.pos.x)>c.maxSpawnRadius:break
+			at.z=g.pos.z+radius*(1 if i%2 else -1)
+			if at.z>204 or at.z< -c.roadEnd:continue
+		elif absf(g.pos.x)<36 and g.pos.z<180 and i<34:
+			at.x=[-14.,14.,18.,-19.].pick_random()
+			at.z=g.pos.z+radius*(1 if i%2 else -1)
+		elif absf(at.x)<11 and at.z<205:continue
 		if not ring(at) or not g.clear_at(at,.5):continue
 		var empty=true
 		for v in g.fleet:

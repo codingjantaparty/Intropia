@@ -19,13 +19,15 @@ var noise=0.0
 var originals={}
 var fx
 var coast=Vector3.ZERO
+var _last_light_val=-1.0
+var _last_spots_on=true
 
 func _init(city,vehicle,kind=""):
 	bus=city
 	g=city.g
 	c=city.cfg
 	v=vehicle
-	if kind=="":kind="car" if v.has_node("Body") else "auto"
+	if kind=="":kind="taxi" if v.get_meta("taxi",false) else "car"
 	max_hp=c.vehicleHP[kind]
 	configure_structure(kind)
 	hp=max_hp
@@ -47,6 +49,7 @@ func repair_vehicle():
 	glass=false
 	wreck=false
 	coast=Vector3.ZERO
+	_last_light_val=-1.0
 	for mesh in originals:mesh.material_overlay=originals[mesh]
 	originals.clear()
 	if smoke:smoke.emitting=false
@@ -189,14 +192,18 @@ func tick(dt):
 		return
 	var driver=bus.traffic.get(v)
 	var flash=driver and driver.state=="BLOCKED" and not g.parked.has(v)
-	for light in profile.headlight_nodes:
-		if not is_instance_valid(light):continue
-		var level=g.cycle.light_level
-		if flash:level=float(sin(driver.blocked*16)>0)
-		if tier>=3 and randf()<.35:level=0
-		if wreck or stalled or lights_out:level=0
-		light.visible=level>0
-		light.light_energy=level*(2.1 if light.spot_range>15 else 1.65)
+	var spots_on=g.cycle.spot_quality>0
+	if flash or tier>=3 or wreck or stalled or lights_out or _last_light_val!=g.cycle.light_level or _last_spots_on!=spots_on:
+		_last_light_val=g.cycle.light_level
+		_last_spots_on=spots_on
+		for light in profile.headlight_nodes:
+			if not is_instance_valid(light):continue
+			var level=g.cycle.light_level
+			if flash:level=float(sin(driver.blocked*16)>0)
+			if tier>=3 and randf()<.35:level=0
+			if wreck or stalled or lights_out or not spots_on:level=0
+			light.visible=level>0
+			light.light_energy=level*(2.1 if light.spot_range>15 else 1.65)
 	tick_structure(dt)
 	if not tier or wreck or stalled:return
 	noise-=dt

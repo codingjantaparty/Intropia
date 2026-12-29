@@ -1,0 +1,12 @@
+{
+  "name": "intropia-server",
+  "version": "1.0.0",
+  "description": "Low-latency WebSocket multiplayer server for Intropia",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

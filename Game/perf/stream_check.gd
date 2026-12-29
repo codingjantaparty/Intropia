@@ -29,7 +29,7 @@ func run_route():
 					var d=district.distance_to_cell(key,p)
 					if d<district.radius-2.1:
 						assert(district.live.has(key) and district.live[key].visible)
-					if district.live.has(key):assert(d<district.radius+18)
+					if district.live.has(key):assert(d<=district.radius+district.PREFETCH+district.RETAIN+2.1)
 				if step%8==0:await get_tree().process_frame
 				else:OS.delay_usec(200)
 				worst=maxi(worst,cycle.fixtures.size())

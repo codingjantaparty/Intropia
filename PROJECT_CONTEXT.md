@@ -1,14 +1,14 @@
-# MCV City · Evening Shift
+# Intropia · Evening Shift
 
 **Project handoff for the next developer or AI assistant**
 
-MCV stands for Middle Class Vice City. This is a playable third-person game set in Gulabpur, a fictional tier-2 Indian city. The current milestone is a Windows x64 free-roam demo. The latest gameplay work added five tiers of vehicle damage against solid objects.
+Intropia is a playable third-person game set in central Dublin, Ireland. The current milestone is a Windows x64 free-roam demo. The latest multiplayer milestone adds social gestures, shared tables, chat, passenger rides and ping.
 
 ## Start here
 
-| Goal | What to do after extracting the entire MCV folder |
+| Goal | What to do after extracting the entire project folder |
 | --- | --- |
-| Play on Windows | Double-click [Play MCV.cmd](Play/Play%20MCV.cmd). Keep the EXE and LimboAI DLL together. |
+| Play on Windows | Double-click [Play Intropia.cmd](Play/Play%20Intropia.cmd). Keep the EXE and LimboAI DLL together. |
 | Continue development | Open this folder in your coding tool. Read this guide and [README.md](README.md), then inspect the relevant scripts and tests. |
 | Edit in Godot | Import [Game/project.godot](Game/project.godot) with the included [Godot 4.5.1 editor](Tools/Godot_v4.5.1-stable_win64.exe). Allow the first import to finish. Press F5 to play from source. |
 | Check the latest work | Double-click [Verify Project.cmd](Verify%20Project.cmd) to import and test the source. See [the test source](Game/perf/solid_check.gd) and [the tuning table](Game/config/solid_collision.json). |
@@ -16,14 +16,36 @@ MCV stands for Middle Class Vice City. This is a playable third-person game set 
 
 **Prompt for a new session**
 
-> Continue development of the existing MCV project. Read PROJECT_CONTEXT.md and README.md, inspect the affected code and run the relevant baseline tests. Preserve the existing gameplay contracts and keep work inside this project folder. My next task is [describe the change]. Explain what changed, how to test it, and any limitations.
+> Continue development of the existing Intropia project. Read PROJECT_CONTEXT.md and README.md, inspect the affected code and run the relevant baseline tests. Preserve the existing gameplay contracts and keep work inside this project folder. My next task is [describe the change]. Explain what changed, how to test it, and any limitations.
 
 The owner's latest explicit request takes priority over this snapshot. Check the source and configuration before relying on a number here. Historical screenshots in Play show different stages of development.
 
+## Dublin map
+
+- Use Game/dublin/map.gd for ground data, river banks, crossing locations, map coordinates and limits. The origin is on O'Connell Street with -Z towards the Spire. Playable bounds are +/-320 m. The baked apron keeps distant buildings visible. Game/city.gd adds landmark geometry, street furniture and lighting. Game/stream/bake.gd combines it with imported buildings. Coordinate changes also affect Game/net/player_state.gd, the traffic lanes, hangouts and spawn checks.
+- Leave Play/Dublin-credits.txt with all copies. The two original OBJ tiles and matching Git LFS pointers belong in Temp/Dublin as D2.obj, D2.ptr, D3.obj and D3.ptr. For a fresh import use the revision in the credits, path Dublin/Tiles/Dublin Tile D2.obj and the equivalent D3 file. Save each LFS object as .obj and the corresponding Git pointer as .ptr. Run python -B Pipeline/dublin.py with NumPy, SciPy and OpenCV installed, then build.ps1. Normal builds work offline using Pipeline/dublin.dat and Game/stream/dublin_ground.bin and dublin_distance.bin.
+- Run Verify Project.cmd to check spawns, solid buildings, water, pedestrian routing, cross-river driving, replication bounds and streaming. Game/perf/dublin_view.tscn captures street, bridge and skyline views. Previous/pre-dublin retains the old map files and screenshots. The previous Windows executable and multiplayer ZIP were removed.
+
+## Social play handoff
+
+- Keep working in this folder. Do not regenerate the full project ZIP unless requested. Share only the Windows player build with friends. All peers need the same network version.
+- Network version 3 uses Dublin coordinates and the updated spawn layout. The Social node under Room manages interactions. The host measures ping with a periodic echo and shares a clock estimate. Game/net/social.gd owns invites, reservations and reliable action changes. Each movement packet carries a separate action revision. The host pins the foot pose during actions and keeps checking personal car motion. Release rebases the movement guard. Keep the cleanup paths for respawn, driver exit and disconnection.
+- Game/net/hangouts.gd defines stable seat indices and batches the furniture. Game/net/social_view.gd handles input, chat, prompts and mounting after vehicle interpolation. Game/net/gestures.gd applies procedural poses to the current rig. The two-arm reach targets use model coordinates, a shared host timeline and the spacing in social.gd. No external clips are required.
+- Game/perf/social_check.tscn checks network behavior on UDP 31996. Game/perf/social_view.tscn exercises the game and writes rendered checks to Temp on a graphical run using port 31992. Launch two instances of Game/perf/social_duo.tscn with -- host-test and -- guest-test on port 31993 to exercise actual inputs, chat, gesture acceptance and passenger driving. Use real time for the network checks.
+- B and the number keys select gestures. Left and right arrows select a friend. Y accepts, N declines or cancels. T opens room-wide text chat. E sits, boards, exits or ends an action. Gold radar dots mark seats. The lobby and Tab list peer round-trip times.
+
+## Multiplayer handoff
+
+- [Play instructions](Play/Multiplayer.txt) and [lobby preview](Play/Lobby.png). Launch the same build on each PC. The host creates a room and shares a reachable address and UDP port (27960 by default). Friends paste the endpoint into Join a room. The host clicks Start game. The roster includes up to 20 players with late joining. Hold Tab to see the list and use Esc then Q to leave. Closing the host ends the room.
+- The launch scene is `Game/net/start.tscn`. Its script keeps the service at a stable RPC path and creates the existing city on demand. `lobby.gd` and `skyline.gd` handle the menus. `avatar.gd` and `fabric.gdshader` apply four outfits, three haircuts and five skin tones to the preview, local rig, seated player and remote rigs. Keep appearance changes per instance.
+- `Game/net/room.gd` uses Godot ENet. The host assigns slots, resolves duplicate names, validates admission and handles departures. Reliable messages carry membership, launch, reset and disconnect events. Unreliable updates carry player and car transforms, gait, jump timing and steering. Each client's simulation owns its movement. `player_state.gd` validates sequence, generation, finite numbers, bounds, speeds, displacement budgets and driving transitions. This is a lightweight trust model for friends.
+- `Game/net/replicas.gd` interpolates remote characters, tags, wheels and parked cars outside the NPC and damage pools. Each player gets a personal Kamraz. Player-to-player collisions, PvP and shared combat, AI and damage are outside this milestone. Pedestrians, police and clocks are local. Ambient road traffic and the full vehicle selection are preserved in solo. No host migration, public listing or relay is provided.
+- `Game/perf/room_check.tscn` runs loopback admission and replication checks with 20 participants. `room_view.tscn` exercises avatar changes, in-game replicas, leaving and solo fallback. Launch two separate instances of `duo_check.tscn` with `-- host-test` and `-- guest-test` to check walking, jumping and driving via the actual game inputs. Run network tests at real time and allow their local UDP ports (31971 through 31979, 31985 and 31989) to be free.
+
 ## Product direction and working preferences
 
-- Build a downloadable native game for PC and eventually Android. The included project runs offline in single-player mode. Multiplayer, Android packaging, persistent saves and a complete story campaign remain future work. No web server is needed.
-- Keep the stylized, grounded Indian setting. The protagonist is an ordinary working man in a blue checked shirt, jeans, brown shoes, backpack and office ID. Keep natural anatomy, hair, profile, neck shading, lighting and movement consistent across the game and character viewer. Preserve the existing rig and hand grip during visual-only changes.
+- Build a downloadable native game for PC and eventually Android. Play solo offline or join a player-hosted room over a direct network connection. Android packaging, persistent saves and a complete story campaign remain future work. No web server is needed.
+- Keep the Dublin district and existing Indian cast. The protagonist is an ordinary working man in a blue checked shirt, jeans, brown shoes, backpack and office ID. Keep natural anatomy, hair, profile, neck shading, lighting and movement consistent across the game and character viewer. Preserve the existing rig and hand grip during visual-only changes.
 - Develop the middle-class story through everyday details such as commuting, jobs, chai stalls, money pressures and public offices. Keep the world and characters original. Improve the feel of existing mechanics before expanding the map.
 - Maintain the local identity of the vehicles, shops, crowds, police and Hindi/Hinglish dialogue. Keep the fictional Kamraz name and the existing debranded models. Preserve asset credits and review permissions before distributing new content.
 - Work in small, playable steps. Keep low-end and mid-range hardware in mind. Use the existing Godot and LimboAI setup. Prefer simple changes that fit the existing controller and data files. Avoid unrelated rewrites.
@@ -32,7 +54,7 @@ The owner's latest explicit request takes priority over this snapshot. Check the
 
 ## Current game and controls
 
-The demo starts on Station Road at 17:30, near a yellow Kamraz. The playable area is roughly 120 m square with exterior buildings. The minimap and Gulabpur name belong at top left. The clock and health bar belong at top right. Keep the free-roam HUD clear of the old Chai Run title and mission banner.
+After the lobby the demo starts on O'Connell Street at 17:30, near a yellow Kamraz. The playable area is roughly 640 m square with exterior buildings. The minimap and Dublin name belong at top left. The clock and health bar belong at top right. Keep the free-roam HUD clear of the old Chai Run title and mission banner.
 
 | Action | Input |
 | --- | --- |
@@ -45,13 +67,13 @@ The demo starts on Station Road at 17:30, near a yellow Kamraz. The playable are
 | Enter, exit or interact | E near a vehicle or chai stand |
 | Drive | W accelerates, S brakes then reverses, A/D steer, Space brakes, H honks |
 | Reset, quality, character viewer | R, F2, F3. In the viewer use F for portrait, Space for pose and T for slow motion. |
-| Time, fullscreen, sound, pause | F6 advances one hour, F11 toggles fullscreen, M toggles sound, Esc pauses. Q quits while paused. |
+| Time, fullscreen, sound, pause | F6 advances one hour, F11 toggles fullscreen, M toggles sound, Esc pauses. Q returns to the lobby while paused. |
 
-One in-game hour takes three real minutes. A day lasts 72 minutes. Sky, windows, headlights and streetlights follow the clock. Health tops out at 100. Running and bat attacks cost stamina. Chai costs ₹20 and restores stamina and up to 35 HP. Witnesses can report crimes, police investigate and pursue, and X surrenders near an officer. Hospital and arrest fees are ₹500 and ₹1,000.
+One in-game hour takes three real minutes. A day lasts 72 minutes. Sky, windows, headlights and streetlights follow the clock. Health tops out at 100. Players can sprint indefinitely. Bat swings have no stamina cost. Chai costs ₹20 and restores up to 35 HP. Witnesses can report crimes, police investigate and pursue, and X surrenders near an officer. Hospital and arrest fees are ₹500 and ₹1,000.
 
 ## Find the right code
 
-All paths below start in [Game](Game/). Godot uses GDScript and the GL Compatibility renderer. `main.tscn` starts `main.gd`. Many actors are assembled at runtime, so inspect their factories as well as scene files.
+All paths below start in [Game](Game/). Godot uses GDScript and the GL Compatibility renderer. The lobby loads `main.tscn`, which starts `main.gd`. Many actors are assembled at runtime, so inspect their factories as well as scene files.
 
 | Area | Files and responsibilities |
 | --- | --- |
@@ -65,7 +87,7 @@ All paths below start in [Game](Game/). Godot uses GDScript and the GL Compatibi
 
 LimboAI 1.6.0 drives decisions alongside Godot Navigation. Movement remains under the game controllers. Let combat and knockdowns take control when appropriate, then restore walking, avoidance or pursuit. The six civilian models include an office woman, a man in a suit, an older man and woman, and a teenage boy and girl. The car drivers alternate between the two office professionals. The older man drives the autos.
 
-The streamer loads 16 m cells. Detail radii are 30, 36 and 42 m. Prefetch extends 9 m and retention adds 6 m. Structural proxies, shared assets and bounded actor pools stay available. Preserve streamed streetlight breakage across unloading and reloading. Rebuild the city and walkways after geometry changes.
+The streamer loads 32 m cells. Detail radii are 86, 114 and 150 m. Prefetch extends 14 m and retention adds 6 m. Structural proxies, shared assets and bounded actor pools stay available. Preserve streamed streetlight breakage across unloading and reloading. Rebuild the city and walkways after geometry changes.
 
 ## Gameplay contracts to preserve
 
@@ -87,7 +109,7 @@ Keep the custom Node3D controller, manual throttle, braking, steering, vehicle e
 | Vehicle against a person | `sandbox/vehicle_impact_sensor.gd` sweeps committed motion using relative speed. Exclude spawns and pooled repositioning. Keep the 450 ms vehicle–victim cooldown and front/side distinction in `config/vehicle_collision_tiers.json`. Preserve human driving control. AI can brake or flee. `character_impact_controller.gd` handles falls and one secondary wall strike. `vehicle_impact_effects.gd` handles effects. Both are under `sandbox/`. |
 | Vehicle against scenery | `sandbox/solid_contact.gd` supplies contact normals. `sandbox/vehicle_damage_system.gd` inherits `sandbox/solid_damage.gd`. `sandbox/zone_visuals.gd` updates the body and lights. Keep these four health pools separate from vehicle-pair HP. Use `config/solid_collision.json` and the three `config/*_damage.tres` profiles. |
 
-### Latest milestone · cumulative damage
+### Vehicle damage milestone · cumulative damage
 
 Use the magnitude of relative velocity projected onto the surface normal, in km/h. Scraping takes priority when the normal component is below 12 and the tangent above 20. Charge 2–5 zone HP per second, independent of frame rate. End the scrape with one inactive event. Ignore other contacts below 3 km/h. Breakable poles and props use 42% effective speed and cap an individual hit at tier 2.
 
@@ -107,16 +129,16 @@ Use the magnitude of relative velocity projected onto the surface normal, in km/
 
 ## Verify and rebuild
 
-Close the editor and demo before rebuilding. Use [Verify Project.cmd](Verify%20Project.cmd) after extraction to import and run the main gameplay and structural damage checks. It writes logs in `Temp`. The playable Windows EXE works independently of the editor import.
+Close the editor and demo before rebuilding. Use [Verify Project.cmd](Verify%20Project.cmd) after extraction to import and run gameplay, structural damage and multiplayer checks. It writes logs in `Temp`. The playable Windows EXE works independently of the editor import.
 
-In PowerShell 7, run these commands from the MCV folder to rebuild the Windows release and then check structural damage.
+In PowerShell 7, run these commands from the project folder to rebuild the Windows release and then check structural damage.
 
 ```powershell
 .\build.ps1
 .\check-solid.ps1
 ```
 
-The build imports assets, bakes `stream/gulabpur.bin` and `navigation/walkways.res`, then replaces `Play/MCV-City.exe`. The export preset embeds game data and ships a separate LimboAI release DLL. If scripts are restricted, the equivalent direct commands below run in Windows Command Prompt from this folder.
+The build imports assets, bakes `stream/dublin.bin` and `navigation/walkways.res`, then replaces `Play/Intropia.exe`. The export preset embeds game data and ships a separate LimboAI release DLL. If scripts are restricted, the equivalent direct commands below run in Windows Command Prompt from this folder.
 
 ```bat
 set "APPDATA=%CD%\Temp"
@@ -127,7 +149,7 @@ set "G=Tools\Godot_v4.5.1-stable_win64_console.exe"
 "%G%" --headless --path Game --import
 "%G%" --headless --path Game --script res://stream/bake.gd
 "%G%" --headless --path Game --script res://navigation/bake_walkways.gd
-"%G%" --headless --path Game --export-release Windows ../Play/MCV-City.exe
+"%G%" --headless --path Game --export-release Windows ../Play/Intropia.exe
 ```
 
 Use the same console editor for additional tests. With the variables above, run `"%G%" --headless --path Game --fixed-fps 60 --quit-after 1850 res://perf/traffic_check.tscn`. Substitute another scene from this list as needed. Check the final PASS messages and review any script errors even when the process returns zero.

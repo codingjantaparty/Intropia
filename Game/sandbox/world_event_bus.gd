@@ -70,7 +70,7 @@ func tick(dt):
 	loot.tick(self,dt)
 	for prop in props:
 		prop.tick(dt)
-		if not g.driving and prop.node.position.distance_to(g.pos)<.78:prop.strike(g.motion.velocity)
+		if not g.driving and prop.node.position.distance_squared_to(g.pos)<.6084:prop.strike(g.motion.velocity)
 	var range_sq=district_range_squared()
 	for d in damage.values():
 		if d.active_damage or d.tier>0 or d.v.position.distance_squared_to(g.pos)<=range_sq:d.tick(dt)
@@ -120,6 +120,32 @@ var contact_speed=0.0
 
 var traffic={}
 var damage={}
+var _scan_active=false
+var _scan_actors=[]
+var _scan_bounds:Array[Vector4]=[]
+
+func begin_traffic_scan():
+	_scan_active=true
+	_scan_actors.clear()
+	_scan_bounds.clear()
+	if not g.driving and g.player.visible:
+		var r=maxf(.33,g.player.get_meta("movement_radius",.33))
+		_scan_actors.append(g.player)
+		_scan_bounds.append(Vector4(g.player.position.x,g.player.position.z,r,r))
+	for n in g.combat.targets:
+		if n.visible and g.combat.world.hurtboxes.has(n.get_instance_id()):
+			var r=maxf(.33,n.get_meta("movement_radius",.33))
+			_scan_actors.append(n)
+			_scan_bounds.append(Vector4(n.position.x,n.position.z,r,r))
+	for other in g.fleet:
+		if not other.visible:continue
+		var size=g.Actors.size_of(other)
+		var ext=other.basis.x.abs()*size.x+other.basis.z.abs()*size.y
+		_scan_actors.append(other)
+		_scan_bounds.append(Vector4(other.position.x,other.position.z,ext.x,ext.z))
+
+func end_traffic_scan():
+	_scan_active=false
 var hijack=preload("res://sandbox/vehicle_hijack_controller.gd").new()
 
 func add_ped(n):

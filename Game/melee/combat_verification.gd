@@ -89,7 +89,7 @@ func sequence(bat):
 
 func solids(bat):
 	var before=failures
-	for row in [["CONCRETE",Vector3(9.66,.155,26),-PI/2,"stone"],["METAL",Vector3(8.1,.155,12.71),0,"clang"],["CAR_BODY",Vector3(-.63,0,31.98),0,"door"]]:
+	for row in [["CONCRETE",Vector3(23.63,0,9),-PI/2,"stone"],["METAL",Vector3(11.95,0,6.71),0,"clang"],["CAR_BODY",Vector3(-.63,0,31.98),0,"door"]]:
 		prepare(row[1],row[2],bat)
 		if row[0]=="CAR_BODY":cam.look_at(pos+Vector3(0,.72,-.74))
 		events.clear()
@@ -135,7 +135,7 @@ func run_checks():
 	check(hit and hit.surfaceType=="CAR_GLASS" and hit.hitNormal.z<-.4,"inclined windshield")
 	hit=combat.world.solid(Vector3(-.63,1.4,32),Vector3(-.63,1.4,29),.02)
 	check(hit and hit.surfaceType=="CAR_GLASS" and hit.hitNormal.z>.4,"rear glass")
-	var thin=combat.world.solid(Vector3(8.1,1,10),Vector3(8.1,1,14),.05)
+	var thin=combat.world.solid(Vector3(11.95,1,4),Vector3(11.95,1,8),.05)
 	check(thin and thin.surfaceType=="METAL","fast trace through thin pole")
 	if not failures:print("PASS buffer, jab-cross, multi-target dedup, windup, glass and thin-pole sweep")
 	print("Combat verification failures: ",failures)

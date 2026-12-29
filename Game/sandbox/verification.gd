@@ -87,10 +87,10 @@ func checks():
 	for i in 70:city.body.before_move(.016)
 	assert(city.body.down)
 	reset()
-	city.body.drain(40)
+	health=50
 	pos=city.stall.point+Vector3.RIGHT*1.5
 	var money=cash
-	assert(city.stall.interact(city) and cash==money-20 and city.body.stamina==100)
+	assert(city.stall.interact(city) and cash==money-20 and health==85)
 	var prop=city.props[0]
 	prop.strike(Vector3.RIGHT*7)
 	assert(prop.body and not prop.node.visible)
@@ -101,7 +101,7 @@ func checks():
 	city.loot.tick(city,.1)
 	assert(cash>money-20 and city.loot.drops.is_empty())
 	reset()
-	print("PASS phase 4 bailout, coast, stand, fall, stamina, chai, rigid prop and cash")
+	print("PASS phase 4 bailout, coast, stand, fall, chai healing, rigid prop and cash")
 	var heat=city.heat
 	n.position=pos+Vector3.RIGHT*2
 	city.CrimeCommittedEvent.emit({"point":pos,"type":"ASSAULT"})
@@ -126,7 +126,7 @@ func checks():
 	assert(cop.visible and not patrol.seat.visible)
 	print("PASS police dispatch, siren, movement and dismount")
 	cop.position=Vector3(8,0,8)
-	pos=Vector3(38,0,43)
+	pos=Vector3(88,0,-16)
 	assert(not heat.sight(cop,pos))
 	heat.tick(16)
 	assert(heat.level==0 and not patrol.visible and not patrol.active and not patrol.speaker.playing)
@@ -164,4 +164,35 @@ func checks():
 	assert(city.population.spawned>0 and city.population.recycled>0)
 	assert(city.population.car_count<=city.cfg.vehicleCap and city.population.ped_count<=city.cfg.pedCap)
 	print("PASS integrated city loop, reuse and caps")
+	verify_sprint()
+	# The accelerated simulation above runs in one frame. Let queued frees and
+	# the final streaming job finish before checking engine shutdown.
+	test=true
+	district.join_worker()
+	for i in 4:await get_tree().process_frame
 	get_tree().quit()
+
+func verify_sprint():
+	reset()
+	car.position=Vector3(5,0,29)
+	pos=Vector3(0,0,42)
+	player.position=pos
+	# Run down the centre of the road for twelve seconds using the gameplay input path.
+	set_key(KEY_W,true)
+	set_key(KEY_SHIFT,true)
+	for i in 720:
+		_physics_process(1.0/60)
+		if i>=60:assert(absf(motion.pace-Motion.RUN)<.02,"Tick %d at %s, pace %.2f"%[i,pos,motion.pace])
+	set_key(KEY_SHIFT,false)
+	for i in 60:_physics_process(1.0/60)
+	set_key(KEY_W,false)
+	assert(absf(motion.pace-Motion.WALK)<.02)
+	print("PASS sustained sprint for 12 seconds and walking on Shift release")
+
+func set_key(code,pressed):
+	var event=InputEventKey.new()
+	event.keycode=code
+	event.physical_keycode=code
+	event.pressed=pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()

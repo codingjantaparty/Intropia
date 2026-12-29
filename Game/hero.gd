@@ -1,13 +1,14 @@
 extends Node3D
-const Cut=preload("res://tailor.gd")
-const Wear=preload("res://wardrobe.gd")
-const Hands=preload("res://hands.gd")
-const SKIN="825239"
-const LIGHT="89573f"
-const JEANS="272c36"
-const LEATHER="493127"
-const INK="312e2b"
+# Max (Cool Man by ardhanaputra) and Emily (Biker Female by RustyGREINDER), CC BY 4.0.
+# Both drive the exact same proxy joint hierarchy so movement, combat, seating,
+# gestures, and multiplayer replication share one unchanged backend contract.
+const NAMES=["Max","Emily"]
+const MODELS=[
+	preload("res://characters/max.glb"),
+	preload("res://characters/emily.glb"),
+]
 
+var character=0
 var torso:Node3D
 var head:Node3D
 var hips=[]
@@ -23,111 +24,160 @@ var bat_hand:MeshInstance3D
 var breath=0.0
 var pelvis:Node3D
 
+var visual:Node3D
+var skel:Skeleton3D
+const BONE_ORDER=[
+	"Hips","Spine","Spine1","Spine2","Neck","Head",
+	"LeftUpLeg","LeftLeg","LeftFoot","RightUpLeg","RightLeg","RightFoot",
+	"LeftArm","LeftForeArm","LeftHand","RightArm","RightForeArm","RightHand",
+]
+var bone_ids={}
+var bone_parent={}
+var bone_direct_parent={}
+var bone_inter_rel={}
+var rest_local_pos={}
+var rest_hero_basis={}
+var align_quat={}
+var hips_parent_rest_hero=Basis.IDENTITY
+var hips_rest_pos=Vector3.ZERO
+var _posed_hero={}
+var _desired_b={}
+var _posed_this_frame=false
+var skel_to_hero_basis=Basis.IDENTITY
+var skel_scale=1.0
+var tinted_materials={}
+var base_materials=[]
+
 func joint(parent,at):
 	var node=Node3D.new()
 	parent.add_child(node)
 	node.position=at
 	return node
 
-func _init():
+func _init(char_id=0):
+	character=clampi(int(char_id),0,MODELS.size()-1)
+	pelvis=joint(self,Vector3.ZERO)
 	torso=joint(self,Vector3(0,0.99,0))
 	head=joint(torso,Vector3(0,0.53,-0.016))
-	make_chest()
-	make_head()
 	for s in [-1,1]:
-		make_leg(s)
-		make_arm(s)
+		var hip=joint(self,Vector3(0.091*s,0.888,0))
+		var knee=joint(hip,Vector3(0.015*s,-0.41,-0.009))
+		var ankle=joint(knee,Vector3(0.016*s,-0.386,0.011))
+		hips.append(hip)
+		knees.append(knee)
+		ankles.append(ankle)
+		var sx=0.178 if character==1 else 0.194
+		var shoulder=joint(torso,Vector3(s*sx,0.414,0))
+		var elbow=joint(shoulder,Vector3(s*0.019,-0.296,0))
+		shoulders.append(shoulder)
+		elbows.append(elbow)
+		var arm_proxy=MeshInstance3D.new()
+		elbow.add_child(arm_proxy)
+		var hand_proxy=MeshInstance3D.new()
+		elbow.add_child(hand_proxy)
+		fingers.append(hand_proxy)
+		var fist_proxy=MeshInstance3D.new()
+		elbow.add_child(fist_proxy)
+		fist_proxy.hide()
+		knuckles.append(fist_proxy)
+		if s==1:
+			right_arm=arm_proxy
+			bat_arm=MeshInstance3D.new()
+			elbow.add_child(bat_arm)
+			bat_arm.hide()
+			bat_hand=MeshInstance3D.new()
+			elbow.add_child(bat_hand)
+			bat_hand.hide()
+	mount_visual()
 	pose(preload("res://motion.gd").new(),0)
 
-func make_chest():
-	var fabric=Wear.new()
-	fabric.shirt()
-	fabric.attach(torso)
-	var m=Cut.new()
-	# One continuous surface from the open shirt to the pivot inside the jaw.
-	preload("res://portrait.gd").neck(torso)
-	for s in [-1,1]:
-		# Folded leaves meet the curved band behind the neck.
-		m.shape("556d85",[[.407,.002,.003,-.142,s*.098],[.427,.014,.007,-.129,s*.088],
-			[.459,.03,.011,-.107,s*.076],[.485,.022,.017,-.076,s*.068],
-			[.503,.014,.021,-.047,s*.067],[.516,.009,.019,-.029,s*.067]],
-			Vector3.ZERO,Vector3.ZERO,.58)
-		m.shape("475e76",[[.481,.05,.024,.047,s*.039],[.508,.048,.025,.046,s*.039],
-			[.521,.042,.019,.048,s*.038]],Vector3.ZERO,Vector3.ZERO,.67)
-		m.seam("334b64",[Vector3(.096*s,.407,-.142),Vector3(.05*s,.459,-.114),Vector3(.058*s,.492,-.085)],.002)
-		m.shape(INK,[[.065,.011,.006,-.013,.19*s],[.228,.015,.012,-.092,.166*s],[.35,.023,.019,-.102,.159*s],[.438,.03,.022,-.069,.152*s],[.47,.03,.022,-.038,.143*s],[.488,.028,.022,.006,.132*s]],Vector3.ZERO,Vector3.ZERO,.55)
-		m.shape(INK,[[.368,.019,.014,.159,s*.079],[.406,.026,.015,.133,s*.096],[.45,.029,.018,.085,s*.119],[.477,.029,.019,.044,s*.127],[.49,.027,.02,.002,s*.132]],Vector3.ZERO,Vector3.ZERO,.6)
-		m.pad("3e3934",s*.154,.095,.196,.022,.089,.061)
-		m.pad("242221",s*.154,.161,.196,.024,.005,.062)
-	m.seam(INK,[Vector3(-.047,.399,.19),Vector3(-.042,.449,.19),Vector3(0,.465,.19),Vector3(.042,.449,.19),Vector3(.047,.399,.19)],.011)
-	for s in [-1,1]:
-		m.seam("25211e",[Vector3(s*.048,.406,.241),Vector3(s*.105,.369,.251),Vector3(s*.139,.296,.249),Vector3(s*.145,.181,.254)],.003)
-		m.pad("635746",s*.13,.174,.304,.003,.013,.003,Vector3(0,0,-s*.18))
-	m.attach(torso)
-	var hip=Cut.new()
-	var waist=Wear.new()
-	waist.waist()
-	hip.shape(LEATHER,[[.914,.19,.139,.006],[.956,.182,.132,.006]])
-	hip.pad("8c7b68",0,.937,-.13,.031,.02,.005)
-	hip.pad(LEATHER,0,.937,-.136,.024,.014,.002)
-	for s in [-1,1]:hip.pad(JEANS,.08*s,.935,-.114,.009,.027,.008,Vector3(0,-s*.38,0))
-	pelvis=hip.attach(self)
-	waist.attach(pelvis)
+func find_bone(key):
+	for i in skel.get_bone_count():
+		var nm=skel.get_bone_name(i)
+		var clean=nm.replace("mixamorig:","").replace("mixamorig_","")
+		if clean==key or clean.begins_with(key+"_"):
+			return i
+	return -1
 
-func make_leg(s):
-	var hip=joint(self,Vector3(0.091*s,0.888,0))
-	var knee=joint(hip,Vector3(0.015*s,-0.41,-0.009))
-	var ankle=joint(knee,Vector3(0.016*s,-0.386,0.011))
-	hips.append(hip)
-	knees.append(knee)
-	ankles.append(ankle)
-	var upper=Wear.new()
-	upper.thigh(s)
-	upper.attach(hip)
-	var lower=Wear.new()
-	lower.shin(s)
-	lower.attach(knee)
-	var m=Cut.new()
-	m.shape("302420",[[-.092,.057,.124,-.052],[-.086,.063,.136,-.054],[-.069,.064,.137,-.055],[-.064,.062,.134,-.055]],Vector3.ZERO,Vector3.ZERO,.71)
-	m.shape("503528",[[-0.069,0.064,0.135,-0.055],[-.05,.064,.133,-.055],[-.037,.063,.13,-.054],[-.026,.061,.12,-.047],[-.014,.059,.102,-.032],[0.026,0.058,0.078,-0.007],[0.058,0.057,0.064,0.003]],Vector3.ZERO,Vector3.ZERO,0.7)
-	for i in 4:
-		var y=-.023+i*.011
-		var z=[-.145,-.132,-.12,-.105][i]
-		for side in [-1,1]:
-			m.seam("37261f",[Vector3(-.029,y,z+.009),Vector3(0,y+.003,z+.001),Vector3(.029,y+.006*side,z+.009+.006*side)],.0023)
-	m.seam("795542",[Vector3(-.058,-.037,-.124),Vector3(-.038,-.03,-.145),Vector3(0,-.024,-.148),Vector3(.038,-.03,-.145),Vector3(.058,-.037,-.124)],.002)
-	m.attach(ankle)
+func hero_basis_of_node(node):
+	var b=Basis.IDENTITY
+	var cur=node
+	while cur and cur!=self:
+		b=cur.basis*b
+		cur=cur.get_parent()
+	return b
 
-func make_arm(s):
-	var shoulder=joint(torso,Vector3(s*0.198,0.414,0))
-	var elbow=joint(shoulder,Vector3(s*0.019,-0.296,0))
-	shoulders.append(shoulder)
-	elbows.append(elbow)
-	var sleeve=Wear.new()
-	sleeve.sleeve(s)
-	sleeve.attach(shoulder)
-	var arm=Hands.new()
-	arm.arm(s)
-	var normal_arm=arm.attach(elbow)
-	if s==1:
-		right_arm=normal_arm
-		var short_arm=Hands.new()
-		short_arm.arm(s,true)
-		bat_arm=short_arm.attach(elbow)
-		bat_arm.hide()
-		var wrapped=Hands.new()
-		wrapped.wrapped()
-		bat_hand=wrapped.attach(elbow)
-		bat_hand.hide()
-	var hand=Hands.new()
-	hand.hand(s)
-	fingers.append(hand.attach(elbow))
-	var m=Cut.new()
-	for j in 4:
-		m.oval(SKIN,-s*0.014,-0.347,j*0.021-0.032,0.031,0.021,0.013)
-	m.oval(LIGHT,-s*0.035,-0.321,-0.013,0.016,0.018,0.034)
-	knuckles.append(m.attach(elbow))
-	knuckles.back().hide()
+func mount_visual():
+	visual=MODELS[character].instantiate()
+	add_child(visual)
+	# Source models face +Z with Mixamo Left on +X; rotate PI to face -Z with Left on -X.
+	visual.rotation.y=PI
+	skel=visual.find_child("Skeleton3D",true,false)
+	if not skel:return
+	# Compute rest transforms in Hero local space using pure node hierarchy (safe before entering tree).
+	var raw_b=hero_basis_of_node(skel)
+	skel_scale=maxf(0.001,raw_b.get_scale().y)
+	skel_to_hero_basis=raw_b.orthonormalized()
+	for mesh in visual.find_children("*","MeshInstance3D",true,false):
+		mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mesh.extra_cull_margin=0.45
+		if mesh.mesh:
+			for s in mesh.mesh.get_surface_count():
+				var mat=mesh.mesh.surface_get_material(s)
+				if mat is StandardMaterial3D:
+					base_materials.append([mesh,s,mat,mat.albedo_color])
+	var map=[
+		["Hips",""],["Spine","Hips"],["Spine1","Spine"],["Spine2","Spine1"],
+		["Neck","Spine2"],["Head","Neck"],
+		["LeftUpLeg","Hips"],["LeftLeg","LeftUpLeg"],["LeftFoot","LeftLeg"],
+		["RightUpLeg","Hips"],["RightLeg","RightUpLeg"],["RightFoot","RightLeg"],
+		["LeftArm","Spine2"],["LeftForeArm","LeftArm"],["LeftHand","LeftForeArm"],
+		["RightArm","Spine2"],["RightForeArm","RightArm"],["RightHand","RightForeArm"],
+	]
+	for pair in map:
+		var idx=find_bone(pair[0])
+		if idx>=0:
+			bone_ids[pair[0]]=idx
+			bone_parent[pair[0]]=pair[1]
+			rest_local_pos[pair[0]]=skel.get_bone_rest(idx).origin
+			rest_hero_basis[pair[0]]=skel_to_hero_basis*skel.get_bone_global_rest(idx).basis.orthonormalized()
+	# Align each limb's actual rest direction (A-pose or T-pose) onto proxy rest Vector3.DOWN.
+	var limb_pairs=[
+		["LeftArm","LeftForeArm"],
+		["LeftForeArm","LeftHand"],
+		["RightArm","RightForeArm"],
+		["RightForeArm","RightHand"],
+		["LeftUpLeg","LeftLeg"],
+		["LeftLeg","LeftFoot"],
+		["RightUpLeg","RightLeg"],
+		["RightLeg","RightFoot"],
+	]
+	for pair in limb_pairs:
+		if bone_ids.has(pair[0]) and bone_ids.has(pair[1]):
+			var p0=skel.get_bone_global_rest(bone_ids[pair[0]]).origin
+			var p1=skel.get_bone_global_rest(bone_ids[pair[1]]).origin
+			var rest_dir=(skel_to_hero_basis*(p1-p0)).normalized()
+			align_quat[pair[0]]=Basis(Quaternion(rest_dir,Vector3.DOWN))
+		else:
+			align_quat[pair[0]]=Basis.IDENTITY
+	for k in ["Hips","Spine","Spine1","Spine2","Neck","Head","LeftFoot","RightFoot"]:
+		align_quat[k]=Basis.IDENTITY
+	align_quat["LeftHand"]=align_quat.get("LeftForeArm",Basis.IDENTITY)
+	align_quat["RightHand"]=align_quat.get("RightForeArm",Basis.IDENTITY)
+	if bone_ids.has("Hips"):
+		var h_idx=bone_ids["Hips"]
+		var h_p=skel.get_bone_parent(h_idx)
+		hips_parent_rest_hero=skel_to_hero_basis if h_p<0 else skel_to_hero_basis*skel.get_bone_global_rest(h_p).basis.orthonormalized()
+		hips_rest_pos=rest_local_pos["Hips"]
+	for key in BONE_ORDER:
+		if not bone_ids.has(key):continue
+		var idx=bone_ids[key]
+		var pkey=bone_parent[key]
+		var direct_p=skel.get_bone_parent(idx)
+		bone_direct_parent[key]=direct_p
+		if pkey!="" and direct_p!=bone_ids[pkey]:
+			var intermediate=skel_to_hero_basis*skel.get_bone_global_rest(direct_p).basis.orthonormalized()
+			bone_inter_rel[key]=rest_hero_basis[pkey].inverse()*intermediate
 
 func grip(active,holding_bat=false):
 	right_arm.visible=not holding_bat
@@ -136,11 +186,6 @@ func grip(active,holding_bat=false):
 	for i in 2:
 		fingers[i].visible=not active
 		knuckles[i].visible=active and not (holding_bat and i==1)
-
-var eyes:Node3D
-
-func make_head():
-	eyes=preload("res://portrait.gd").mount(head)
 
 # Fit a two-link leg to each shoe, including the model's small knee and
 # ankle offsets. Positive pitch swings a downward limb toward local -Z.
@@ -161,8 +206,6 @@ func place_leg(i,target,drop,sway):
 
 func pose(m,dt):
 	breath+=dt*2.4
-	var blink=absf(fmod(breath,9.8)-7.4)
-	eyes.scale.y=0.001*lerpf(0.045,1.0,smoothstep(0.0,0.22,blink))
 	var running=m.run_blend()
 	var weight=smoothstep(0.0,1.32,m.pace)
 	var angle=m.phase*TAU
@@ -170,8 +213,6 @@ func pose(m,dt):
 	var twist=weight*swing*(1-m.tuck)
 	var sway=-sin(angle)*weight*lerpf(0.029,0.012,running)*(1-m.tuck)
 	var feet=[m.foot(0),m.foot(1)]
-	# Walking peaks at mid-stance. In a run the pelvis compresses over
-	# the support leg and rises during the brief unsupported interval.
 	var walk_drop=0.021+0.062*pow(cos(angle-0.12),2)
 	var run_drop=0.033+0.057*cos(2*angle-1.36)
 	var drop=lerpf(0.009,lerpf(walk_drop,run_drop,running),weight)
@@ -197,8 +238,64 @@ func pose(m,dt):
 		arm+=m.tuck*reach
 		shoulders[i].rotation=Vector3(arm,side*running*0.14,side*(0.133+0.055*weight+0.38*m.tuck))
 		elbows[i].rotation=Vector3(elbow+0.22*m.tuck,0,-side*0.055)
+	_posed_this_frame=true
+	sync_rig()
 
+func _process(_dt):
+	if _posed_this_frame:
+		_posed_this_frame=false
+		return
+	if not is_visible_in_tree():return
+	sync_rig()
 
+func sync_rig():
+	if not skel or not bone_ids.has("Hips"):return
+	var pelvis_b=pelvis.basis
+	var torso_b=torso.basis
+	var head_b=torso_b*head.basis
+	var hip_l_b=hips[0].basis
+	var knee_l_b=hip_l_b*knees[0].basis
+	var ankle_l_b=knee_l_b*ankles[0].basis
+	var hip_r_b=hips[1].basis
+	var knee_r_b=hip_r_b*knees[1].basis
+	var ankle_r_b=knee_r_b*ankles[1].basis
+	var sh_l_b=torso_b*shoulders[0].basis
+	var el_l_b=sh_l_b*elbows[0].basis
+	var sh_r_b=torso_b*shoulders[1].basis
+	var el_r_b=sh_r_b*elbows[1].basis
+	var desired=_desired_b
+	desired["Hips"]=pelvis_b
+	desired["Spine"]=pelvis_b.slerp(torso_b,0.35)
+	desired["Spine1"]=pelvis_b.slerp(torso_b,0.70)
+	desired["Spine2"]=torso_b
+	desired["Neck"]=torso_b.slerp(head_b,0.45)
+	desired["Head"]=head_b
+	desired["LeftUpLeg"]=hip_l_b
+	desired["LeftLeg"]=knee_l_b
+	desired["LeftFoot"]=ankle_l_b
+	desired["RightUpLeg"]=hip_r_b
+	desired["RightLeg"]=knee_r_b
+	desired["RightFoot"]=ankle_r_b
+	desired["LeftArm"]=sh_l_b
+	desired["LeftForeArm"]=el_l_b
+	desired["LeftHand"]=el_l_b
+	desired["RightArm"]=sh_r_b
+	desired["RightForeArm"]=el_r_b
+	desired["RightHand"]=el_r_b
+	# Apply bone rotations in strict parent-to-child order using cached rest topology.
+	var posed_hero=_posed_hero
+	var hips_idx=bone_ids["Hips"]
+	var offset_parent=hips_parent_rest_hero.inverse()*pelvis.position
+	skel.set_bone_pose_position(hips_idx,hips_rest_pos+offset_parent/skel_scale)
+	for key in BONE_ORDER:
+		if not bone_ids.has(key):continue
+		var idx=bone_ids[key]
+		var target_hero=(desired[key]*align_quat[key]*rest_hero_basis[key]).orthonormalized()
+		var pkey=bone_parent[key]
+		var actual_parent=hips_parent_rest_hero if pkey=="" else (posed_hero[pkey]*bone_inter_rel[key] if bone_inter_rel.has(key) else posed_hero[pkey])
+		var local_b=(actual_parent.inverse()*target_hero).orthonormalized()
+		skel.set_bone_pose_rotation(idx,local_b.get_rotation_quaternion())
+		posed_hero[key]=target_hero
 
 func fist_socket(left):
-	return elbows[0 if left else 1].to_global(Vector3(0,-.343,0))
+	return elbows[0 if left else 1].to_global(Vector3(0,-0.343,0))

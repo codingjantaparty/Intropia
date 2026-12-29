@@ -1,6 +1,6 @@
 extends RefCounted
 class_name InteractableStall
-var point=Vector3(-8.49,0,4.9)
+var point=Vector3(-16.7,0,4.9)
 var stand
 
 func spawn(g):
@@ -20,6 +20,5 @@ func interact(bus):
 	if g.cash>=bus.cfg.chaiCost and bus.body.drinking<=0:
 		g.cash-=bus.cfg.chaiCost
 		g.health=minf(100,g.health+bus.cfg.chaiHealth)
-		bus.body.stamina=bus.cfg.staminaMax
 		bus.body.drinking=bus.cfg.reactionSeconds
 	return true

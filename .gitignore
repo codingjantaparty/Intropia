@@ -3,7 +3,7 @@ Game/.godot/
 .godot/
 
 # Build outputs, archives, executables, and local runtime data
-Play/MCV-City.exe
+Play/Intropia.exe
 Play/LocalData/
 *.exe
 *.pck
@@ -16,3 +16,9 @@ Temp/
 # Python caches
 __pycache__/
 *.pyc
+
+# Server secrets, dependencies, and local IDE folders
+.env
+.env.*
+node_modules/
+.kilo/

@@ -1,0 +1,34 @@
+MCV CITY   /   GULABPUR
+Windows x64   |   Multiplayer free roam   |   1 to 20 players
+
+Extract the whole folder. Keep the game and LimboAI DLL together.
+Open "Play MCV.cmd" on each Windows PC. Use the same version.
+
+1. Set a display name. Use the arrows below the character to choose an
+   outfit, haircut and skin tone. Drag the preview to rotate it.
+2. On one PC, choose Host a room, enter a room name and click Create room.
+   Keep the default UDP port 27960 unless another room is already using it.
+3. In the lobby, choose the host's Wi-Fi or Ethernet address in the list.
+   Copy the address and port and give them to your friends.
+4. On each other PC, choose Join a room. Paste the address and port together
+   or enter them separately. Click Join room.
+5. The host clicks Start game. Friends can also join after the game starts.
+
+For a same-PC test, open the launcher twice and use 127.0.0.1 on the second
+copy. On separate PCs, use the host's reachable network address. A school or
+guest Wi-Fi network may prevent direct connections between devices. If the
+room cannot be reached, check the address, port and local network permissions.
+There is no public room directory, matchmaking or internet relay.
+
+WASD moves. Shift sprints. Space jumps. Press E by your assigned yellow
+Kamraz to get in or out. W accelerates, S brakes or reverses, A/D steer and
+Space brakes. R resets your position. Hold Tab to see the room's players.
+
+Press Esc and then Q to leave. The host closes the room for everyone.
+Esc pauses your own controls while other players keep playing. Close the
+game window to quit. Use Play solo for the original city and NPC traffic.
+
+This first multiplayer version shares names, appearance, walking, running,
+jumping and each player's car, including where it is parked. Other players
+and their vehicles are visual replicas. There is no PvP, shared damage or
+shared traffic simulation. NPCs, combat, police and clocks remain local.

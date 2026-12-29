@@ -18,7 +18,7 @@ func checks():
 		fresh(d)
 		hit(d,0,[61,55,81,114][i])
 		hit(d,2,[40,75,61,95][i])
-		cam.position=vehicle.position+Vector3(-3.6,2.26,-5.02)*(.72 if i==1 else 1.0)
+		cam.position=vehicle.position+Vector3(-3.6,2.26,-5.02)
 		cam.look_at(vehicle.position+Vector3.UP*.88)
 		for j in 18:
 			d.tick(1./60.)

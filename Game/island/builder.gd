@@ -1358,7 +1358,6 @@ func build_roads_and_coast(k,rng):
 		if absf(pos.x-118.0)<12.0 and pos.y>100.0:continue
 		if L.island_sdf(pos)>-3.0:continue
 		lit_bollard(k,pos.x,pos.y,"ffe7a8" if pos.y>0.0 else "d9e6ff")
-		if game.cycle:game.cycle.add_lamp(self,Vector3(pos.x,0.9,pos.y))
 
 	# --- Extra inner rock shelf on the north and west coast for variety.
 	for i in 24:
@@ -1401,7 +1400,7 @@ func build_walkway_detail(k,rng):
 					litter_bin(k,p2.x,p2.y,"5d6a5c")
 			else:
 				var p3=base+normal*2.9
-				if L.island_sdf(p3)<-6.0:lamp_post(k,p3.x,p3.y,s%2==0)
+				if L.island_sdf(p3)<-6.0:lamp_post(k,p3.x,p3.y,false)
 
 func _process(dt):
 	anim_time+=dt

@@ -9,19 +9,19 @@ func checks():
 	toggle_vehicle()
 	assert(driving)
 	var other=traffic[6]
-	var auto=traffic[0]
+	var taxi=traffic[0]
 	for v in traffic:v.hide()
 	other.show()
-	auto.show()
+	taxi.show()
 	parked[other]=true
-	parked[auto]=true
+	parked[taxi]=true
 	city.population.patrol.ensure_loaded()
 	var a=city.damage[car]
 	var b=city.damage[other]
-	var nearby=city.damage[auto]
-	assert(a.hp==300 and b.hp==300 and nearby.hp==200 and city.damage[city.population.patrol].hp==350)
+	var nearby=city.damage[taxi]
+	assert(a.hp==300 and b.hp==300 and nearby.hp==300 and city.damage[city.population.patrol].hp==350)
 	other.position=pos+Vector3.FORWARD*4.39
-	auto.position=pos+Vector3(2.2,0,-2.3)
+	taxi.position=pos+Vector3(2.4,0,-2.3)
 	var contact=vehicle_contact(car,pos+Vector3.FORWARD*.2,0)
 	assert(contact.other==other)
 	city.crash(car,Vector3.FORWARD*2,contact)
@@ -30,11 +30,11 @@ func checks():
 	# Enter at exactly 24 m/s after throttle, even with the higher speed limit.
 	speed=24-9.0/60
 	move_car(1.0/60,1,0,false)
-	assert(speed<0 and a.hp==247 and b.hp==247 and nearby.hp==200)
+	assert(speed<0 and a.hp==247 and b.hp==247 and nearby.hp==300)
 	for i in 300:
 		elapsed+=1.0/60
 		city.crash(car,Vector3.FORWARD*24,contact)
-	assert(a.hp==247 and b.hp==247 and nearby.hp==200)
+	assert(a.hp==247 and b.hp==247 and nearby.hp==300)
 	print("PASS parking bump, 24 m/s hit, nearby car excluded and five seconds of sustained contact")
 	elapsed+=1
 	parked.erase(other)
@@ -58,14 +58,14 @@ func checks():
 	reset()
 	toggle_vehicle()
 	for v in traffic:v.hide()
-	auto.show()
-	auto.position=pos+Vector3.FORWARD*3.65
-	parked[auto]=true
+	taxi.show()
+	taxi.position=pos+Vector3.FORWARD*4.52
+	parked[taxi]=true
 	toggle_vehicle()
 	a.coast=Vector3.FORWARD*24
 	city.body.tick(1.0/60)
-	assert(a.coast==Vector3.ZERO and a.hp==247 and nearby.hp==160)
-	print("PASS coasting vehicle, auto durability and reset")
+	assert(a.coast==Vector3.ZERO and a.hp==247 and nearby.hp==247)
+	print("PASS coasting vehicle, taxi durability and reset")
 	reset()
 	toggle_vehicle()
 	for v in traffic:v.hide()

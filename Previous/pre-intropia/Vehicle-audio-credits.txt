@@ -1,0 +1,12 @@
+Oculus Audio Pack 01 by Oculus VR, LLC (2015)
+https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/
+Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+See Oculus-Audio-License.txt. Source files from
+https://github.com/facebookincubator/Meta-open-sound/tree/main/corpora/oculus-audio-pack
+Files renamed following UCS and OGG previews transcoded to 32 kHz mono WAV for MCV.
+FGHTImpt_PunchHarder_OS_01 and 02, GOREBone_BonesBreaking_OS_01 and 02,
+GLASBrk_GlassBottleBreak_OS_01, METLImpt_MetalHitSurface_OS_02, OBJBag_CanvasCaseDrop_OS_01.
+
+PlinkFX by Maximilian Feix, tire-screech-1 and tire-screech-2 renamed skid1 and skid2.
+CC0 1.0. See PlinkFX-LICENSE.txt. https://github.com/maximilianfeix/plinkfx
+Source WAVs from https://github.com/Robj1925/free-sfx-library/tree/main/sounds/plinkfx/vehicle

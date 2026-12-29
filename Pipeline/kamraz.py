@@ -1,4 +1,4 @@
-"""MCV conversion of RahulD's CC BY 4.0 model. See Play/Vehicle-credits.txt.
+"""Intropia conversion of RahulD's CC BY 4.0 model. See Play/Vehicle-credits.txt.
 Run from the MCV folder with the original GLB at Temp/kamraz-source.glb.
 """
 from collections import defaultdict
@@ -103,7 +103,7 @@ for k in range(1,5):
         ring(k,'Alloy',s,.001,.008,.138,.139,(.05*np.cos(a),.05*np.sin(a)),8)
 
 io.buf=bytearray()
-io.out=out=dict(asset=dict(version="2.0",extras=dict(title="Kamraz",author="RahulD / MCV adaptation",
+io.out=out=dict(asset=dict(version="2.0",extras=dict(title="Kamraz",author="RahulD / Intropia adaptation",
     license="CC BY 4.0",source="https://skfb.ly/oGq76")),scene=0,scenes=[dict(nodes=list(range(5)))],
     nodes=[],meshes=[],bufferViews=[],accessors=[],materials=[])
 for name,(hexcolor,metal,rough,_) in styles.items():

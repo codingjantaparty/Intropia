@@ -10,6 +10,8 @@ var glows=[]
 var car_lenses=[]
 var game
 var light_level=0.0
+var last_light_level=-1.0
+var spot_quality=1
 var last_update=-1.0
 var last_tick=0
 var glow_texture:ImageTexture
@@ -34,16 +36,8 @@ func setup(host):
 		mat.emission_enabled=true
 		mat.emission=Color("ffb562" if key=="window" else "ffda96")
 	car_lights(game.car)
-	for auto in game.traffic:
-		if auto.has_node("Body"):
-			car_lights(auto)
-			continue
-		var lens=Vector3(0,0.862,-1.24)
-		beam(auto,lens,12,28,0)
-		road_pool(auto,0,-5,5,10)
-		glow(auto,lens,"ffdd92",1.34)
-		for s in [-1,1]:
-			glow(auto,Vector3(0.55*s,0.645,1.321),"ff2914",0.54)
+	for vehicle in game.traffic:
+		car_lights(vehicle)
 	apply()
 	last_tick=Time.get_ticks_usec()
 
@@ -55,7 +49,7 @@ func road_pool(parent,x,z,width,length_m):
 	pool.material_override=pool_material
 	pool.position=Vector3(x,0.035,z)
 	pool.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	pool.visibility_range_end=55
+	pool.visibility_range_end=46
 	parent.add_child(pool)
 
 func beam(parent,at,reach,angle,yaw):
@@ -81,7 +75,7 @@ func glow(parent,at,col,size):
 	sprite.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 	sprite.modulate=Color(col)
 	sprite.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sprite.visibility_range_end=58
+	sprite.visibility_range_end=48
 	glows.append(sprite)
 
 func advance(seconds):
@@ -113,6 +107,8 @@ func apply():
 	var night=1.0-smoothstep(-0.34,0.08,solar.y)
 	var dusk=1-day-night
 	light_level=1.0-smoothstep(-0.105,0.105,solar.y)
+	var facades=preload("res://island/map.gd").facade
+	if facades:facades.set_shader_parameter("evening",light_level)
 	pool_material.albedo_color.a=0.53*light_level
 	sky.set_shader_parameter("solar",solar)
 	sky.set_shader_parameter("daylight",day)
@@ -129,19 +125,37 @@ func apply():
 	env.ambient_light_energy=0.61*day+0.56*dusk+0.34*night
 	env.fog_light_color=Color("cce1fa")*day+Color("ffad89")*dusk+Color("353658")*night
 	env.fog_density=0.0038+night*0.005
+	var spots_on=light_level>0.001 and spot_quality>0
+	if absf(light_level-last_light_level)>0.002:
+		last_light_level=light_level
+		for lamp in fixtures:
+			lamp.visible=spots_on
+			lamp.light_energy=light_level*3.6
+		for light in headlights:
+			light.visible=spots_on
+			light.light_energy=light_level*(2.1 if light.spot_range>15 else 1.65)
+		for sprite in glows:
+			sprite.visible=light_level>0.001
+			sprite.modulate.a=light_level
+		for mat in car_lenses:mat.emission_energy_multiplier=light_level*2.15
+		Kit.meshes["lamp"].material.emission_energy_multiplier=light_level*1.9
+		Kit.meshes["window"].material.emission_energy_multiplier=light_level*0.77
+		Kit.meshes["light"].material.emission_energy_multiplier=light_level*1.4
+
+func apply_quality(q):
+	spot_quality=q
+	var fade_b=[0.0,14.0,18.0][q]
+	var fade_l=[0.0,6.0,9.0][q]
+	var spots_on=light_level>0.001 and spot_quality>0
 	for lamp in fixtures:
-		lamp.visible=light_level>0.001
-		lamp.light_energy=light_level*3.6
+		lamp.visible=spots_on
+		lamp.distance_fade_begin=fade_b
+		lamp.distance_fade_length=fade_l
 	for light in headlights:
-		light.visible=light_level>0.001
-		light.light_energy=light_level*(2.1 if light.spot_range>15 else 1.65)
-	for sprite in glows:
-		sprite.visible=light_level>0.001
-		sprite.modulate.a=light_level
-	for mat in car_lenses:mat.emission_energy_multiplier=light_level*2.15
-	Kit.meshes["lamp"].material.emission_energy_multiplier=light_level*1.9
-	Kit.meshes["window"].material.emission_energy_multiplier=light_level*0.77
-	Kit.meshes["light"].material.emission_energy_multiplier=light_level*1.4
+		light.visible=spots_on
+		light.distance_fade_begin=fade_b+4.0
+		light.distance_fade_length=fade_l+2.0
+	last_light_level=light_level
 
 func car_lights(vehicle):
 	var chassis=vehicle.get_node("Body")
@@ -153,12 +167,13 @@ func car_lights(vehicle):
 			copy.emission=Color("fff5cd" if mat.resource_name=="DRLs" else "ff1a08")
 			chassis.set_surface_override_material(i,copy)
 			car_lenses.append(copy)
+	var is_taxi=vehicle.get_meta("taxi",false)
 	for s in [-1,1]:
-		var lens=Vector3(.746*s,.86,-1.84)
+		var lens=Vector3(.60*s,.84,-1.94) if is_taxi else Vector3(.746*s,.86,-1.84)
 		beam(chassis,lens,19,24,0.055*s)
 		road_pool(vehicle,s*1.14,-7,6,14)
 		glow(chassis,lens,"fff4cc",1.18)
-		glow(chassis,Vector3(s*.675,1.19,1.96),"ff2511",1.05)
+		glow(chassis,Vector3(s*(.62 if is_taxi else .675),.96 if is_taxi else 1.19,2.10 if is_taxi else 1.96),"ff2511",1.05)
 
 func density():
 	var config=game.city.cfg
@@ -182,9 +197,11 @@ func add_lamp(parent,at):
 	fixtures.append(light)
 	glow(parent,at,"ffcc76",2.65)
 	road_pool(parent,at.x,at.z,15,15)
-	light.visible=light_level>.001
+	light.visible=light_level>.001 and spot_quality>0
 	light.light_energy=light_level*3.6
-	glows.back().visible=light.visible
+	light.distance_fade_begin=[0.0,14.0,18.0][spot_quality]
+	light.distance_fade_length=[0.0,6.0,9.0][spot_quality]
+	glows.back().visible=light_level>.001
 	glows.back().modulate.a=light_level
 
 func release_lamps(parent):

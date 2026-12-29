@@ -1,0 +1,36 @@
+Dublin city centre - map credits
+
+3D building geometry adapted from Building City Dashboards, National Centre
+for Geocomputation, Maynooth University. Data supplied by Ordnance Survey
+Ireland. Source tiles Dublin/Tiles/Dublin Tile D2.obj and Dublin Tile D3.obj
+from Building-City-Dashboards-3D-City-Models at revision
+45f4e26f70fb3bd9193d0250d770f9053fb52bff.
+https://github.com/BuildingCityDashboards/Building-City-Dashboards-3D-City-Models/tree/45f4e26f70fb3bd9193d0250d770f9053fb52bff/Dublin
+
+Intropia combines and rotates the two tiles, clips a central district,
+levels the terrain, simplifies outlines and adds stylized materials, roads,
+bridges, landmarks and gameplay details. This map is for entertainment.
+
+Original repository license
+
+MIT License
+
+Copyright (c) 2021 Mark Linnane
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

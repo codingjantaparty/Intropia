@@ -11,5 +11,5 @@ if($LASTEXITCODE){throw 'Import failed'}
 if($LASTEXITCODE){throw "City bake failed"}
 & $godot --headless --path Game --script res://navigation/bake_walkways.gd
 if($LASTEXITCODE){throw "Walkway bake failed"}
-& $godot --headless --path Game --export-release Windows ../Play/MCV-City.exe
+& $godot --headless --path Game --export-release Windows ../Play/Intropia.exe
 if($LASTEXITCODE){throw 'Export failed'}

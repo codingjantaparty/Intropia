@@ -45,7 +45,7 @@ func setup(host,vendor):
 	targets=game.people.duplicate()
 	if game.test:
 		partner=game.Actors.human(self,0)
-		partner.position=Vector3(-2.42,0,26.6)
+		partner.position=Vector3(0,0,17.6)
 		partner.rotation.y=PI
 		targets.append(partner)
 	targets.append(vendor)
@@ -143,7 +143,6 @@ func begin(kind):
 	else:router.fx.sound(["whoosh1","whoosh2"],hand(),8)
 	trace_aim()
 	action=kind
-	if kind=="swing":game.city.body.drain(game.city.cfg.batDrain)
 	game.city.brandish(true)
 	clock=0
 	destination=aim_point
@@ -151,9 +150,8 @@ func begin(kind):
 	attack_yaw=atan2(-delta.x,-delta.z)
 	attack_pitch=clampf(atan2(delta.y,Vector2(delta.x,delta.z).length()),-0.73,0.47)
 
-func floor_y(p):
-	var curb=minf(26-absf(absf(p.x)-26),26-absf(absf(p.z)-26))
-	return 0.155 if curb>7.18 else 0.0
+func floor_y(_p):
+	return 0.
 
 func solid(p,vehicles=game.fleet):
 	if not game.clear_at(p,0.04):return true
@@ -378,7 +376,7 @@ func tick(dt):
 		melee.freeze=maxf(0,melee.freeze-dt)
 		return
 	if airborne:simulate_bat(dt)
-	if game.driving or game.city.body.down:return
+	if game.driving or game.city.body.down or (game.social and game.social.busy()):return
 	trace_aim()
 	if aiming:show_arc()
 	game.player.grip(equipped() or action!="",equipped())

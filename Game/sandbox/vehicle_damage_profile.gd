@@ -37,7 +37,6 @@ func bind(vehicle,cycle):
 			vehicle.add_child(node)
 			node.position=w.anchor
 		w.node=node
-		w.is_center_wheel=w.get("is_center_wheel",false)
 		w.blowout_state=false
 		w.locked=false
 		w.rest=node.transform if node else Transform3D.IDENTITY
