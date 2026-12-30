@@ -91,6 +91,128 @@ static var _solids=[]
 static var _circles=[]
 static var _built_collision=false
 
+# Spatial hash grid for solid world props & furniture (tables, chairs, benches, trees, fences, etc.)
+const PROP_CELL=8.0
+static var _props=[]
+static var _prop_grid={}
+static var _prop_tags={}
+
+static func _prop_tile(x:float,z:float)->Vector2i:
+	return Vector2i(floori(x/PROP_CELL),floori(z/PROP_CELL))
+
+static func reset_props():
+	_props.clear()
+	_prop_grid.clear()
+	_prop_tags.clear()
+
+static func clear_prop_tag(tag:String):
+	if not _prop_tags.has(tag):return
+	for idx in _prop_tags[tag]:
+		var prop=_props[idx]
+		if not prop.active:continue
+		prop.active=false
+		for key in prop.cells:
+			var bucket=_prop_grid.get(key)
+			if bucket!=null:
+				bucket.erase(idx)
+				if bucket.is_empty():_prop_grid.erase(key)
+	_prop_tags.erase(tag)
+
+static func _insert_prop(prop:Dictionary,min_x:float,min_z:float,max_x:float,max_z:float):
+	var idx=_props.size()
+	var lo=_prop_tile(min_x,min_z)
+	var hi=_prop_tile(max_x,max_z)
+	var cells=[]
+	for gx in range(lo.x,hi.x+1):
+		for gz in range(lo.y,hi.y+1):
+			var key=Vector2i(gx,gz)
+			if not _prop_grid.has(key):_prop_grid[key]=[]
+			_prop_grid[key].append(idx)
+			cells.append(key)
+	prop["active"]=true
+	prop["cells"]=cells
+	_props.append(prop)
+	var tag:String=prop.get("tag","")
+	if not tag.is_empty():
+		if not _prop_tags.has(tag):_prop_tags[tag]=[]
+		_prop_tags[tag].append(idx)
+
+static func add_prop_circle(center:Vector2,radius:float,top_y:float=1.0,tag:String=""):
+	if radius<=0.0:return
+	var prop={"t":0,"c":center,"r":radius,"h":top_y,"tag":tag}
+	_insert_prop(prop,center.x-radius,center.y-radius,center.x+radius,center.y+radius)
+
+static func add_prop_box(xf:Transform3D,local_center:Vector2,half:Vector2,top_y:float=1.0,tag:String=""):
+	if half.x<=0.0 or half.y<=0.0:return
+	var wc=xf*Vector3(local_center.x,0.0,local_center.y)
+	var u=Vector2(xf.basis.x.x,xf.basis.x.z)
+	var v=Vector2(xf.basis.z.x,xf.basis.z.z)
+	if u.length_squared()<0.000001 or v.length_squared()<0.000001:return
+	u=u.normalized()
+	v=v.normalized()
+	var c=Vector2(wc.x,wc.z)
+	var ext_x=absf(u.x)*half.x+absf(v.x)*half.y
+	var ext_z=absf(u.y)*half.x+absf(v.y)*half.y
+	var prop={"t":1,"c":c,"half":half,"u":u,"v":v,"h":top_y,"tag":tag}
+	_insert_prop(prop,c.x-ext_x,c.y-ext_z,c.x+ext_x,c.y+ext_z)
+
+static func add_prop_segment(p0:Vector2,p1:Vector2,half_thick:float,top_y:float=1.16,tag:String=""):
+	var d=p1-p0
+	var length=d.length()
+	if length<0.001:return
+	var dir=d/length
+	var mid=(p0+p1)*0.5
+	var xf=Transform3D(Basis(Vector3(dir.x,0,dir.y),Vector3.UP,Vector3(-dir.y,0,dir.x)),Vector3(mid.x,0,mid.y))
+	add_prop_box(xf,Vector2.ZERO,Vector2(length*0.5,half_thick),top_y,tag)
+
+static func prop_normal(p:Vector3,r:float,use_height:bool=false)->Vector3:
+	if _prop_grid.is_empty():return Vector3.ZERO
+	var lo=_prop_tile(p.x-r,p.z-r)
+	var hi=_prop_tile(p.x+r,p.z+r)
+	var single=lo==hi
+	var at=Vector2(p.x,p.z)
+	var checked=null
+	if not single:checked={}
+	for gx in range(lo.x,hi.x+1):
+		for gz in range(lo.y,hi.y+1):
+			var bucket=_prop_grid.get(Vector2i(gx,gz))
+			if bucket==null:continue
+			for idx in bucket:
+				if checked!=null:
+					if checked.has(idx):continue
+					checked[idx]=true
+				var prop=_props[idx]
+				if not prop.active:continue
+				if use_height and p.y>=prop.h:continue
+				if prop.t==0:
+					var delta=at-prop.c
+					var md=prop.r+r
+					if delta.length_squared()<md*md:
+						if delta.is_zero_approx():return Vector3.RIGHT
+						return Vector3(delta.x,0,delta.y).normalized()
+				else:
+					var rel=at-prop.c
+					var u:Vector2=prop.u
+					var v:Vector2=prop.v
+					var h:Vector2=prop.half
+					var lx=rel.dot(u)
+					var lz=rel.dot(v)
+					var cx=clampf(lx,-h.x,h.x)
+					var cz=clampf(lz,-h.y,h.y)
+					var ox=lx-cx
+					var oz=lz-cz
+					var d2=ox*ox+oz*oz
+					if d2>=r*r:continue
+					if d2>0.000001:
+						var inv=1.0/sqrt(d2)
+						var wn=u*(ox*inv)+v*(oz*inv)
+						return Vector3(wn.x,0,wn.y)
+					var pen_x=h.x-absf(lx)
+					var pen_z=h.y-absf(lz)
+					var wn2=(u*(1.0 if lx>=0.0 else -1.0)) if pen_x<pen_z else (v*(1.0 if lz>=0.0 else -1.0))
+					return Vector3(wn2.x,0,wn2.y)
+	return Vector3.ZERO
+
 static func island_sdf(p:Vector2):
 	# Returns negative inside the island land mass, positive in the ocean.
 	# Slightly rounded square (600x600m) with organic shoreline wobble.
@@ -208,7 +330,7 @@ static func box_normal(dx,dz,rx,rz):
 	if rx-absf(dx)<rz-absf(dz):return Vector3.RIGHT if dx>0 else Vector3.LEFT
 	return Vector3.BACK if dz>0 else Vector3.FORWARD
 
-static func collision_normal(p:Vector3,r:float):
+static func collision_normal(p:Vector3,r:float,use_height:bool=false):
 	ensure_collision()
 	var at=Vector2(p.x,p.z)
 	# Allow walking onto the southeastern wooden dock extending into the ocean.
@@ -253,7 +375,8 @@ static func collision_normal(p:Vector3,r:float):
 		if delta.length_squared()<md*md:
 			if delta.is_zero_approx():return Vector3.RIGHT
 			return Vector3(delta.x,0,delta.y).normalized()
-	return Vector3.ZERO
+	# Solid world props & furniture (tables, chairs, benches, trees, fences, etc.)
+	return prop_normal(p,r,use_height)
 
 static func location(p:Vector3):
 	var at=Vector2(p.x,p.z)

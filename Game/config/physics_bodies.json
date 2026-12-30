@@ -1,0 +1,82 @@
+{
+  "kamraz": {
+    "type": "micro_suv",
+    "mass_kg": 1100.0,
+    "com_height_scale": 0.85,
+    "zones": {
+      "front_engine": {"weight": 0.38, "center": [0, 0.55, -1.062], "size": [1.74, 0.62, 1.62]},
+      "floor_cabin": {"weight": 0.34, "center": [0, 0.40, 0.05], "size": [1.84, 0.46, 2.77]},
+      "rear_boot": {"weight": 0.18, "center": [0, 0.55, 1.45], "size": [1.74, 0.65, 1.42]},
+      "upper_cabin_roof": {"weight": 0.10, "center": [0, 1.25, 0.10], "size": [1.51, 0.93, 2.87]}
+    },
+    "hull": {
+      "Chassis": {"center": [0, 0.69, 0.002], "size": [1.89, 0.82, 4.32]},
+      "Cabin": {"center": [0, 1.415, 0.475], "size": [1.48, 0.69, 2.70]}
+    },
+    "wheels": [
+      {"path": "FrontLeft", "axle": "front", "side": "left", "steerable": true, "driven": true, "handbrake": false},
+      {"path": "FrontRight", "axle": "front", "side": "right", "steerable": true, "driven": true, "handbrake": false},
+      {"path": "RearLeft", "axle": "rear", "side": "left", "steerable": false, "driven": true, "handbrake": true},
+      {"path": "RearRight", "axle": "rear", "side": "right", "steerable": false, "driven": true, "handbrake": true}
+    ],
+    "suspension": {
+      "radius_m": 0.37808, "rest_m": 0.35, "max_compression_m": 0.245,
+      "spring_n_m": 25000, "bump_ns_m": 1950, "bump_n_s2_m2": 350, "rebound_ns_m": 2890,
+      "damper_relief_mps": 9.5,
+      "stop_start_m": 0.18, "stop_n_m2": 1250000, "anti_roll_n_m": 7200
+    },
+    "tires": {
+      "mu": 1.02, "front_drive_fraction": 0.59, "rear_grip_mult": 1.05,
+      "cornering_rate": 9.5, "slip_floor_mps": 3.5, "slip_falloff": 0.26, "rolling": 0.017, "slip_knee": 0.85,
+      "abs_brake_limit": 0.90, "handbrake_rear_grip": 0.30, "flat_radius": 0.81, "flat_grip": 0.42
+    },
+    "drive": {
+      "top_kmh": 140, "reverse_mps": 9, "force_n": 4500, "power_w": 50000, "reverse_force_n": 3200,
+      "brake_n": 11800, "brake_front_bias": 0.68, "handbrake_n": 11800,
+      "auto_hold_mps": 0.35, "auto_hold_brake": 0.35,
+      "engine_brake_n": 720, "engine_brake_per_mps": 10,
+      "steer_rad": 0.66, "steer_rate": 2.2, "steer_return_rate": 3.6, "steer_fade": 0.0045,
+      "drag": 0.65, "rock_nm": 9000, "slam_mps": 5.5
+    }
+  },
+  "taxi_sedan": {
+    "type": "sedan",
+    "mass_kg": 1350.0,
+    "com_height_scale": 0.90,
+    "zones": {
+      "front_engine": {"weight": 0.35, "center": [0, 0.49, -1.45], "size": [1.80, 0.58, 1.68]},
+      "floor_cabin": {"weight": 0.34, "center": [0, 0.35, -0.095], "size": [1.84, 0.34, 2.74]},
+      "rear_boot": {"weight": 0.23, "center": [0, 0.50, 1.43], "size": [1.79, 0.58, 1.80]},
+      "upper_cabin_roof": {"weight": 0.08, "center": [0, 1.26, 0.41], "size": [1.50, 0.66, 2.40]}
+    },
+    "hull": {
+      "Chassis": {"center": [0, 0.59, 0.0], "size": [1.85, 0.68, 4.67]},
+      "Cabin": {"center": [0, 1.28, 0.44], "size": [1.54, 0.70, 2.74]}
+    },
+    "wheels": [
+      {"path": "FrontLeft", "axle": "front", "side": "left", "steerable": true, "driven": true, "handbrake": false},
+      {"path": "FrontRight", "axle": "front", "side": "right", "steerable": true, "driven": true, "handbrake": false},
+      {"path": "RearLeft", "axle": "rear", "side": "left", "steerable": false, "driven": true, "handbrake": true},
+      {"path": "RearRight", "axle": "rear", "side": "right", "steerable": false, "driven": true, "handbrake": true}
+    ],
+    "suspension": {
+      "radius_m": 0.35386, "rest_m": 0.30, "max_compression_m": 0.205,
+      "spring_n_m": 31000, "bump_ns_m": 2200, "bump_n_s2_m2": 360, "rebound_ns_m": 3300,
+      "damper_relief_mps": 9.5,
+      "stop_start_m": 0.18, "stop_n_m2": 1500000, "anti_roll_n_m": 9400
+    },
+    "tires": {
+      "mu": 1.06, "front_drive_fraction": 0.52, "rear_grip_mult": 1.04,
+      "cornering_rate": 10.5, "slip_floor_mps": 3.5, "slip_falloff": 0.26, "rolling": 0.017, "slip_knee": 0.85,
+      "abs_brake_limit": 0.90, "handbrake_rear_grip": 0.28, "flat_radius": 0.81, "flat_grip": 0.42
+    },
+    "drive": {
+      "top_kmh": 170, "reverse_mps": 10, "force_n": 6400, "power_w": 80000, "reverse_force_n": 3800,
+      "brake_n": 14800, "brake_front_bias": 0.66, "handbrake_n": 14800,
+      "auto_hold_mps": 0.35, "auto_hold_brake": 0.35,
+      "engine_brake_n": 820, "engine_brake_per_mps": 11,
+      "steer_rad": 0.62, "steer_rate": 2.3, "steer_return_rate": 3.8, "steer_fade": 0.0040,
+      "drag": 0.69, "rock_nm": 10500, "slam_mps": 5.5
+    }
+  }
+}

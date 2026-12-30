@@ -1,6 +1,13 @@
 extends Control
 signal solo
 const Avatar=preload("res://net/avatar.gd")
+const Hero=preload("res://hero.gd")
+const PREVIEWS=preload("res://characters/appearance_previews.png")
+# Cheek colors sampled from the five rows of the portrait sheet.
+const SWATCHES=[
+	["ffb392","ffcba3","ffa579","e1845e","a55c41"],
+	["ffbaa2","ffd3b4","ffac86","e58968","a85f47"],
+]
 const INK=Color("131418")
 const TILE=Color("1c1e24")
 const LINE=Color("2e313b")
@@ -22,8 +29,14 @@ var choice=Vector3i.ZERO
 var character=0
 var player_buttons=[]
 var hair_label
-var fields=[]
-var arrows=[]
+var hair_choices=[0,0]
+var preview_camera:Camera3D
+var zoom_button:Button
+var close_up=false
+var outfit_label:Label
+var hair_buttons=[]
+var tone_buttons=[]
+var appearance_controls=[]
 var joining=false
 var mode=0 # 0 = Online Server, 1 = Host LAN, 2 = Join IP
 var server_cfg={"ws_url":"","health_url":"","default_room":"Dublin"}
@@ -34,7 +47,7 @@ var max_online_players=50
 var active_rooms=[]
 var rooms_box:Control
 var server_header:Label
-var nick="Max"
+var nick=Hero.NAMES[0]
 var address=""
 var room_title="O'Connell Street"
 var port="27960"
@@ -135,7 +148,7 @@ func _ready():
 	stage.clip_contents=true
 	resized.connect(fit)
 	fit()
-	put(stage,preload("res://net/skyline.gd").new(),0,0,752,720)
+	put(stage,preload("res://net/skyline.gd").new(),0,0,752,488)
 	# Soft vertical seam dividing showcase and classic lobby panel.
 	rule(stage,751,0,1,720,LINE)
 	make_preview()
@@ -144,23 +157,21 @@ func _ready():
 	rule(stage,44,86,44,2,GOLD)
 	text(stage,"SOCIAL ISLAND",98,74,260,24,11,WHITE.darkened(.08),true)
 
-	text(stage,"CHARACTER",42,140,140,22,11,WHITE.darkened(.16),true)
+	panel(stage,29,112,170,222,Color("131418e0"),Color("ffffff25"),8)
+	text(stage,"CHARACTER",42,124,140,22,11,WHITE,true)
 	for i in 2:
-		var pick=button(stage,["Max","Emily"][i],42,168+i*48,132,40,select_player.bind(i),TILE,WHITE,14,LINE)
+		var pick=button(stage,Hero.NAMES[i],42,151+i*46,144,40,select_player.bind(i),TILE,WHITE,14,LINE)
 		player_buttons.append(pick)
-		arrows.append(pick)
-	text(stage,"Drag to rotate",568,610,148,22,12,WHITE.darkened(.12),false,2)
-	# Sleek unified bottom customize bar for a clean, classic silhouette.
-	panel(stage,0,640,751,80,Color(INK.r,INK.g,INK.b,0.88),Color.TRANSPARENT,0)
-	rule(stage,0,640,751,1,LINE)
-	for i in 3:
-		var x=42+i*228
-		var caption=text(stage,["OUTFIT","HAIR / HAT","SKIN TONE"][i],x+12,649,180,20,10,MUTED,true,1)
-		if i==1:hair_label=caption
-		fields.append(text(stage,Avatar.OPTIONS[i][0],x+36,670,132,36,15,WHITE,true,1))
-		for s in [-1,1]:
-			arrows.append(button(stage,"‹" if s<0 else "›",x+(4 if s<0 else 170),670,32,34,cycle.bind(i,s),Color.TRANSPARENT,GOLD,20))
-		if i<2:rule(stage,x+214,656,1,46,LINE)
+		appearance_controls.append(pick)
+	text(stage,"OUTFIT",42,254,144,22,11,WHITE,true)
+	panel(stage,42,281,144,40,Color(INK.r,INK.g,INK.b,.9),LINE)
+	outfit_label=text(stage,"",72,281,84,40,14,WHITE,true,1)
+	for s in [-1,1]:
+		appearance_controls.append(button(stage,"‹" if s<0 else "›",42 if s<0 else 154,281,32,40,cycle.bind(0,s),Color.TRANSPARENT,GOLD,20))
+	panel(stage,590,435,120,36,Color(INK.r,INK.g,INK.b,.82))
+	text(stage,"Drag to rotate",590,435,120,36,12,WHITE,false,1)
+	zoom_button=button(stage,"Close-up",42,435,144,36,toggle_zoom,TILE,GOLD,14,LINE)
+	make_picker()
 	refresh_character()
 	if FileAccess.file_exists("res://config/server_config.json"):
 		var parsed=JSON.parse_string(FileAccess.get_file_as_string("res://config/server_config.json"))
@@ -186,32 +197,72 @@ func fit():
 	stage.scale=Vector2.ONE*k
 	stage.position=(size-Vector2(1280,720)*k)*.5
 
+func make_picker():
+	panel(stage,0,488,751,232,INK,Color.TRANSPARENT,0)
+	rule(stage,0,488,751,1,LINE)
+	hair_label=text(stage,"",42,496,240,22,11,MUTED,true)
+	text(stage,"SKIN TONE",42,630,240,22,11,MUTED,true)
+	for i in Avatar.options(0,1).size():
+		var pick=option_button(1,i,524,100)
+		var image=TextureRect.new()
+		image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		image.mouse_filter=MOUSE_FILTER_IGNORE
+		var atlas=AtlasTexture.new()
+		atlas.atlas=PREVIEWS
+		atlas.filter_clip=true
+		image.texture=atlas
+		var backdrop=panel(pick,2,2,99,70,Color("888291"),Color.TRANSPARENT,3)
+		put(backdrop,image,0,0,99,70)
+		hair_buttons.append({"button":pick,"backdrop":backdrop,"image":image})
+	for i in Avatar.SKIN.size():
+		var pick=option_button(2,i,657,46)
+		var swatch=panel(pick,12,9,28,28,WHITE,Color("ffffff44"),14)
+		tone_buttons.append({"button":pick,"swatch":swatch})
+
+func option_button(field_id,index,y,h):
+	var pick=button(stage,"",0,y,100,h,choose.bind(field_id,index),TILE,WHITE,14,LINE)
+	pick.toggle_mode=true
+	for state in ["normal","hover","pressed","hover_pressed"]:
+		var selected=state in ["pressed","hover_pressed"]
+		var bg=GOLD if selected else TILE
+		var hover=state.begins_with("hover")
+		var style=box(bg.lightened(.09) if hover else bg,GOLD if hover or selected else LINE,5)
+		if field_id==1:style.content_margin_top=72
+		else:style.content_margin_left=35
+		pick.add_theme_stylebox_override(state,style)
+	pick.add_theme_color_override("font_pressed_color",INK)
+	pick.add_theme_color_override("font_hover_pressed_color",INK)
+	appearance_controls.append(pick)
+	return pick
+
 func make_preview():
 	var view=SubViewport.new()
-	view.size=Vector2i(480,550)
+	view.size=Vector2i(752,488)
 	view.transparent_bg=true
 	view.own_world_3d=true
-	view.msaa_3d=Viewport.MSAA_DISABLED
-	var frame=put(stage,SubViewportContainer.new(),135,47,480,550)
+	view.msaa_3d=Viewport.MSAA_2X
+	var frame=put(stage,SubViewportContainer.new(),0,0,752,488)
 	frame.add_child(view)
 	frame.mouse_default_cursor_shape=CURSOR_DRAG
 	frame.gui_input.connect(spin)
 	var cam=Camera3D.new()
+	preview_camera=cam
 	cam.projection=Camera3D.PROJECTION_ORTHOGONAL
-	cam.size=1.99
+	cam.size=2.17
 	cam.environment=Environment.new()
 	cam.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	cam.environment.ambient_light_color=Color("ffefe5")
 	cam.environment.ambient_light_energy=.68
 	view.add_child(cam)
-	cam.position=Vector3(0,.915,4)
+	cam.position=Vector3(0,.922,4)
 	for i in 2:
 		var light=DirectionalLight3D.new()
 		view.add_child(light)
 		light.rotation_degrees=Vector3(-34,[36,150][i],0)
 		light.light_energy=[1.20,1.4][i]
 		light.light_color=Color("fff1e4" if i==0 else "ffb579")
-	actor=preload("res://hero.gd").new(character)
+	actor=Hero.new(character)
 	view.add_child(actor)
 	actor.rotation.y=target_angle
 	Avatar.apply(actor,choice)
@@ -222,16 +273,59 @@ func spin(e):
 	if e is InputEventMouseButton and e.button_index==1:turning=e.pressed
 	if turning and e is InputEventMouseMotion:target_angle+=e.relative.x*.013
 
+func toggle_zoom():
+	set_close_up(not close_up)
+
+func set_close_up(enabled:bool):
+	close_up=enabled
+	zoom_button.text="Full body" if close_up else "Close-up"
+
 func _process(dt):
 	if not visible:return
 	for id in ping_labels:ping_labels[id].text=room.latency(id)
 	actor.rotation.y=lerp_angle(actor.rotation.y,target_angle,1-exp(-dt*12))
+	var zoom=1-exp(-dt*15)
+	preview_camera.size=lerpf(preview_camera.size,0.595 if close_up else 2.17,zoom)
+	preview_camera.position.y=lerpf(preview_camera.position.y,[1.575,1.455][character] if close_up else 0.922,zoom)
 	actor.pose(motion,dt)
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):turning=false
 
+func mark_option(pick:Button,selected:bool):
+	pick.set_pressed_no_signal(selected)
+	pick.add_theme_stylebox_override("disabled",pick.get_theme_stylebox("pressed" if selected else "normal"))
+	pick.add_theme_color_override("font_disabled_color",INK if selected else WHITE)
+	pick.add_theme_color_override("font_focus_color",INK if selected else WHITE)
+
+func refresh_options():
+	outfit_label.text=Avatar.options(character,0)[choice.x]
+	hair_label.text="HAIR / HAT" if character==1 else "HAIRSTYLE"
+	var names=Avatar.options(character,1)
+	var cell=Vector2(PREVIEWS.get_size())/Vector2(Avatar.options(0,1).size()+Avatar.options(1,1).size(),Avatar.SKIN.size())
+	for i in hair_buttons.size():
+		var tile=hair_buttons[i]
+		var pick=tile.button
+		pick.visible=i<names.size()
+		if not pick.visible:continue
+		var width=678/names.size()
+		pick.position.x=42+i*width
+		pick.size.x=width-10
+		pick.text=names[i]
+		mark_option(pick,i==choice.y)
+		tile.backdrop.get_theme_stylebox("panel").bg_color=Color("e6be91") if i==choice.y else Color("888291")
+		tile.backdrop.size.x=pick.size.x-4
+		tile.image.size.x=tile.backdrop.size.x
+		var column=i+(Avatar.options(0,1).size() if character==1 else 0)
+		tile.image.texture.region=Rect2(Vector2(column,choice.z)*cell,cell)
+	for i in tone_buttons.size():
+		var tile=tone_buttons[i]
+		tile.button.position.x=42+136*i
+		tile.button.size.x=124
+		tile.button.text=Avatar.options(character,2)[i]
+		mark_option(tile.button,i==choice.z)
+		tile.swatch.get_theme_stylebox("panel").bg_color=Color(SWATCHES[character][i])
+
 func refresh_character():
-	hair_label.text="HAIR / HAT" if character==1 else "HAIR"
-	for i in 3:fields[i].text=Avatar.OPTIONS[i][choice[i]]
+	refresh_options()
 	for i in 2:
 		var on=character==i
 		var pick=player_buttons[i]
@@ -308,25 +402,32 @@ func join_existing_room(rtitle:String):
 func select_player(char_id):
 	var target=clampi(int(char_id),0,1)
 	if room.peer or room.online or character==target:return
-	var old_default=["Max","Emily"][character]
-	var new_default=["Max","Emily"][target]
+	var old_default=Hero.NAMES[character]
+	var new_default=Hero.NAMES[target]
 	if is_instance_valid(input_name) and input_name.text==old_default:
 		nick=new_default
 		input_name.text=nick
+	hair_choices[character]=choice.y
 	character=target
+	choice.y=hair_choices[character]
+	set_close_up(false)
 	var angle=actor.rotation.y
 	actor.hide()
 	actor.queue_free()
-	actor=preload("res://hero.gd").new(character)
+	actor=Hero.new(character)
 	portrait.add_child(actor)
 	actor.rotation.y=angle
 	refresh_character()
 	Avatar.apply(actor,choice)
 
 func cycle(i,s):
+	choose(i,posmod(choice[i]+s,Avatar.options(character,i).size()))
+
+func choose(i,index):
 	if room.peer or room.online:return
-	choice[i]=posmod(choice[i]+s,Avatar.OPTIONS[i].size())
-	fields[i].text=Avatar.OPTIONS[i][choice[i]]
+	choice[i]=index
+	set_close_up(i!=0)
+	refresh_options()
 	Avatar.apply(actor,choice)
 
 func clear_page(locked):
@@ -338,7 +439,7 @@ func clear_page(locked):
 	var fill=ColorRect.new()
 	fill.color=INK
 	put(page,fill,0,0,528,720)
-	for a in arrows:a.disabled=locked
+	for a in appearance_controls:a.disabled=locked
 	turning=false
 
 func remember():

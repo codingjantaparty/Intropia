@@ -57,7 +57,7 @@ func check_session():
 		await tap(KEY_7)
 		await until(func():return net.actions.size()==2)
 		await until(func():return not net.actions)
-		await tap(KEY_T)
+		await tap(KEY_Y)
 		assert(game.social.field.has_focus())
 		var before=game.pos
 		for c in "wasd":

@@ -6,6 +6,7 @@ signal FightStarted(data)
 signal VehicleStruckCharacter(vehicle,victim,speed_kmh,zone,tier,damage,is_lethal)
 signal VehicleBlocked(data)
 var impacts=preload("res://sandbox/vehicle_impact_sensor.gd").new()
+var island_physics=preload("res://sandbox/island_physics.gd").new()
 signal VehicleHijacked(data)
 signal LoudChaosEvent(data)
 signal CrimeCommittedEvent(data)
@@ -16,6 +17,8 @@ var solid_config=JSON.parse_string(FileAccess.get_file_as_string("res://config/s
 var cfg=JSON.parse_string(FileAccess.get_file_as_string("res://config/city_sandbox_config.json"))
 var barks=preload("res://sandbox/barks.gd").new()
 var g
+# Enabled only by the standalone NPC test fixture.
+var simulate_npcs=false
 
 func setup(game):
 	g=game
@@ -24,7 +27,11 @@ func setup(game):
 	hijack.setup(self)
 	setup_props()
 	for v in g.fleet:damage[v]=preload("res://sandbox/vehicle_damage_system.gd").new(self,v)
-	for v in g.traffic:traffic[v]=preload("res://sandbox/traffic_vehicle_ai.gd").new(self,v)
+	island_physics.name="IslandPhysics"
+	add_child(island_physics)
+	island_physics.setup(self)
+	if simulate_npcs:
+		for v in g.traffic:traffic[v]=preload("res://sandbox/traffic_vehicle_ai.gd").new(self,v)
 	LoudChaosEvent.connect(chaos)
 	g.combat.router.impact_event.connect(impact)
 	add_child(barks)
@@ -41,6 +48,7 @@ func setup(game):
 
 func reset():
 	impacts.reset()
+	if island_physics:island_physics.reset()
 	g.district.repair_supports()
 	contact_speed=0
 	barks.tick(INF)
@@ -63,10 +71,11 @@ func district_range_squared():
 
 func tick(dt):
 	barks.tick(dt)
-	hijack.tick(dt)
 	body.tick(dt)
-	heat.tick(dt)
-	population.tick(dt)
+	if simulate_npcs:
+		hijack.tick(dt)
+		heat.tick(dt)
+		population.tick(dt)
 	loot.tick(self,dt)
 	for prop in props:
 		prop.tick(dt)
@@ -171,7 +180,12 @@ func impact(event):
 	if v in damage and event.weaponId=="baseball_bat":
 		damage[v].hit(cfg.batDamage,event.hitPoint,true,event.surfaceType=="CAR_GLASS")
 
+func top_speed(v=null):
+	if v is RigidBody3D and v.drive:return float(v.drive.top_kmh)/3.6
+	return impacts.top_speed()
+
 func vehicle_velocity(v):
+	if v is RigidBody3D:return v.linear_velocity
 	if g.driving and v==g.car:return -v.basis.z*g.speed
 	if damage[v].coast!=Vector3.ZERO:return damage[v].coast
 	if v==population.patrol and v.occupied:return -v.basis.z*v.speed
@@ -183,7 +197,8 @@ func crash(vehicle,velocity,contact):
 	if not other:
 		return damage[vehicle].process_solid(velocity,contact.normal,contact.point)
 	# Only relative motion into the contact face contributes damage.
-	var speed=maxf(0,-(velocity-vehicle_velocity(other)).dot(contact.normal))
+	var other_vel=contact.get("other_velocity",vehicle_velocity(other))
+	var speed=maxf(0,-(velocity-other_vel).dot(contact.normal))
 	var tuning=cfg.crash
 	var first=damage[vehicle]
 	var previous=first.contact_times.get(other,-INF)
@@ -226,15 +241,7 @@ func debug_key(key):
 	match key:
 		KEY_F4:g.cycle.hours=cfg.rush[1][0]
 		KEY_F5:g.cycle.hours=cfg.night[0]
-		KEY_F7:population.test_car()
-		KEY_BRACKETLEFT,KEY_BRACKETRIGHT:
-			impacts.preset=posmod(impacts.preset+(1 if key==KEY_BRACKETRIGHT else -1),impacts.cfg.presets.size())
-			return true
-		KEY_F12:
-			impacts.launch_test()
-			return true
 		KEY_F9:stall.spawn(g)
-		KEY_F10:heat.increase()
 		_:return false
 	g.cycle.apply()
 	population.wait=0

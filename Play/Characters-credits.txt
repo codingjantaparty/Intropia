@@ -1,6 +1,6 @@
 Intropia | Playable character credits
 
-Max (Cool Man)
+Male (Cool Man)
 by ardhanaputra (https://sketchfab.com/ardhanaputra)
 https://sketchfab.com/3d-models/cool-man-ad14b71697dd4ea7836c1f06c75e5f72
 https://skfb.ly/oCXuY
@@ -9,7 +9,14 @@ https://creativecommons.org/licenses/by/4.0/
 Changes include removing embedded source animations, trimming unused buffer data,
 retaining PBR materials, optional albedo tinting, and live procedural Mixamo rig retargeting.
 
-Emily (Biker Female)
+Delinquents Hairs (five male hairstyles)
+by hqwerx (https://sketchfab.com/watashimoningen)
+https://sketchfab.com/3d-models/delinquents-hairs-d531e0a987d04282b28afec299b5f253
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Changes include separating the five styles, rendering them in black, and fitting them to the male head rig.
+
+Female (Biker Female)
 by RustyGREINDER (https://sketchfab.com/RustyGREINDER)
 https://sketchfab.com/3d-models/biker-female-0af8037b557b476684799112bf81c441
 https://skfb.ly/6TWXC

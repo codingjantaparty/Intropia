@@ -1,4 +1,4 @@
-extends "res://main.gd"
+extends "res://perf/npc_fixture.gd"
 
 const Walker=preload("res://navigation/walker.gd")
 var agents=[]

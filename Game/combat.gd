@@ -12,7 +12,6 @@ var game
 var slots=["Baseball bat","","","","",""]
 var selected=-1
 var bat:Node3D
-var partner:Node3D
 var targets=[]
 var action=""
 var clock=0.0
@@ -30,7 +29,7 @@ var aim_actor=null
 var destination=Vector3.ZERO
 var recovery=0.0
 
-func setup(host,vendor):
+func setup(host):
 	game=host
 	world.game=game
 	world.vehicles(game.fleet)
@@ -42,14 +41,7 @@ func setup(host,vendor):
 	DURATION={"jab":cfg.weapons.unarmed_punch.seconds,"swing":cfg.weapons.baseball_bat.seconds,"throw":cfg.throwSeconds}
 	bat=Bat.baseball(self)
 	bat.visible=false
-	targets=game.people.duplicate()
-	if game.test:
-		partner=game.Actors.human(self,0)
-		partner.position=Vector3(0,0,17.6)
-		partner.rotation.y=PI
-		targets.append(partner)
-	targets.append(vendor)
-	for npc in targets:register_actor(npc)
+	for npc in game.people:register_actor(npc)
 
 func register_actor(npc):
 	if not targets.has(npc):targets.append(npc)
@@ -154,7 +146,7 @@ func floor_y(_p):
 	return 0.
 
 func solid(p,vehicles=game.fleet):
-	if not game.clear_at(p,0.04):return true
+	if not game.clear_at(p,0.04,true):return true
 	for r in vehicles:
 		if not r.visible:continue
 		var half=game.Actors.size_of(r)
@@ -376,7 +368,7 @@ func tick(dt):
 		melee.freeze=maxf(0,melee.freeze-dt)
 		return
 	if airborne:simulate_bat(dt)
-	if game.driving or game.city.body.down or (game.social and game.social.busy()):return
+	if game.driving or game.city.body.down or game.solo_action or (game.social and game.social.busy()):return
 	trace_aim()
 	if aiming:show_arc()
 	game.player.grip(equipped() or action!="",equipped())

@@ -1,4 +1,4 @@
-extends "res://main.gd"
+extends "res://perf/npc_fixture.gd"
 
 func _ready():
 	super._ready()

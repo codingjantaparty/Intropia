@@ -6,27 +6,28 @@ A standalone Windows x64 gameplay demo set in Dublin, Ireland. Use **Play/Play I
 
 Launch **Play/Play Intropia.cmd** on each PC. Choose a name and use the three selectors under the rotating character for 60 appearance combinations. Open **Host a room**, choose a room name and **Create room**. Copy the appropriate local IPv4 address and UDP port from the waiting room. Friends use **Join a room** and paste that endpoint. The host selects **Start game**. See [Multiplayer.txt](Play/Multiplayer.txt) for setup, controls and troubleshooting.
 
-The room holds up to 20 players including the host. Late joining is supported. Each player controls their own character and assigned Kamraz. Hold Tab for the roster. Esc and Q return to the lobby. The host leaving ends the room. Multiplayer uses direct IP entry and has no matchmaking service. Other players and cars are visual replicas. Pedestrians, combat, police, world damage, vehicle damage and day cycles run locally. Ambient road traffic and access to the entire fleet are available in solo mode.
+The room holds up to 20 players including the host. Late joining is supported. Each player controls their own character and assigned Kamraz. Hold Tab for the roster. Esc and Q return to the lobby. The host leaving ends the room. Multiplayer uses direct IP entry and has no matchmaking service. Other players and cars are visual replicas. Only human players appear in solo and multiplayer. Extra vehicles are parked and available in solo play. Combat, damage and day cycles run locally.
 
 ## Social play
 
 Use matching Windows builds. The lobby and Tab show ping to the host. Press **B** on foot for the social menu. Use **1 to 6** for wave, namaste, dance, clap, laugh or ground sit. Use **Left / Right** to choose a nearby friend and **7, 8, 9, 0** for handshake, hug, high-five or fist bump. The recipient has ten seconds to press **Y** or **N**. Either player can end the action with **E**.
 
-Gold dots on the minimap mark the street benches and the four-seat tables at Liffey Chai and Liffey Dhaba. Press **E** near an open spot to sit and again to stand. **T** opens room-wide text chat. **Enter** sends and **Esc** closes it. Each Kamraz carries the driver and up to three friends. The owner gets in first, then passengers use **E** next to the stopped car. Stop to exit.
+Press **C** near a free chair, bench, stool, booth or lounger to sit. Press **C** again to get up. On open, dry ground, press **L** to sit, **L** again to lie on your side and **L** once more to get up. **E** or moving also stands you up. These actions work in solo and multiplayer.
+
+Use matching client and server builds for synchronized seating and reclining. Each Kamraz carries the driver and up to three friends. The owner gets in first, then passengers use **E** next to the stopped car. Stop to exit.
 
 ## Explore central Dublin
 
 Start facing the Spire on O'Connell Street. Head north to see the GPO portico. Turn around at the start and head south for about 130 m, keeping to one side of the monument, to reach O'Connell Bridge. Cross the Liffey there or follow the quays west to the Ha'penny footbridge or east to Rosie Hackett Bridge.
 
-This is a stylized, level district around the river. Building shapes and heights come from [Building City Dashboards](https://github.com/BuildingCityDashboards/Building-City-Dashboards-3D-City-Models). Roads, shopfronts, landmarks and routes are simplified for play. The original cast, vehicles, chai stalls and rupee economy carry over. Traffic concentrates on the main boulevard. Keep [the map credits](Play/Dublin-credits.txt) with every build. All room members need the Dublin build (network version 3).
+This is a stylized, level district around the river. Building shapes and heights come from [Building City Dashboards](https://github.com/BuildingCityDashboards/Building-City-Dashboards-3D-City-Models). Roads, shopfronts, landmarks and routes are simplified for play. The original cast, vehicles, chai stalls and rupee economy carry over. Keep [the map credits](Play/Dublin-credits.txt) with every build. All LAN players need the same build (LAN version 8). The online protocol remains at version 7. Deploy the updated Server/server.js for other online players to see the selected male hairstyle.
 
 ## Living city
 
 - Hold Shift to sprint for as long as you like. Bat swings have no stamina cost. Press E at the chai stand (west of the central road at x -16.7, z 4.9) for Rs 20 to recover up to 35 HP.
-- Block a driver to hear honks. Taking an occupied vehicle ejects the driver. The driving HUD shows vehicle HP. Cars have 300 HP, autos 200 and patrol sedans 350. Vehicle-to-vehicle impacts cost at most 20% of maximum HP per collision. Loss of that HP leaves a stalled, smoking vehicle. Wall strikes affect the four body zones and engine separately. See Solid object damage below.
-- Bystanders report crimes within 25 m if they have a clear view. Leave range before the four-second call ends to prevent Heat. Hide from pursuing units for 15 to 30 seconds. X surrenders near an officer at low speed. Staying cornered for 2.5 seconds also leads to arrest.
-- A hospital visit costs Rs 500. Arrest costs Rs 1,000 and removes carried weapons. Cash never falls below zero.
-- Start Play/Combat Debug.cmd and press F8. F4 sets rush hour, F5 late night, F7 brings an available traffic car, F9 brings the chai stand, F10 raises Heat. F6 advances the clock in either build.
+- Enter any empty car or taxi in solo play. The driving HUD shows vehicle HP. Wall strikes affect the four body zones and engine separately.
+- A hospital visit costs Rs 500. Cash never falls below zero.
+- Start Play/Combat Debug.cmd and press F8. F4 sets the morning hour, F5 sets late night, and F9 brings the chai stand. F6 advances the clock in either build.
 - Tune Game/config/city_sandbox_config.json and Game/config/hindi_barks.json. Optional recordings go under Game/audio/barks with the category, underscore and zero-based index, for example bump_light_0.ogg. Rebuild to include recordings.
 - Run the console editor with --headless --path Game res://sandbox/verification.tscn for city tests. The visual_check.tscn scene in that directory saves a debug frame to Temp/city.png.
 
@@ -50,7 +51,7 @@ You start on O'Connell Street with your yellow Kamraz crossover. The Dublin mini
 
 ## Scope
 
-This is a single-player and direct multiplayer mechanics demo with a roughly 640 m square play area. Buildings are exteriors. Traffic follows simple lanes. Pedestrians patrol and retaliate when struck. Collision uses simplified road, stall and vehicle shapes. Suspension is a visual spring on the car body. There is no persistent save or Android export in this build.
+This is a single-player and direct multiplayer mechanics demo with a roughly 640 m square play area. Buildings are exteriors. Collision uses simplified road, stall and vehicle shapes. Suspension is a visual spring on the car body. There is no persistent save or Android export in this build.
 
 ## Development
 
@@ -60,7 +61,9 @@ Game models, geometry, sky and sounds are generated locally. Godot Engine is dis
 
 ## Character update
 
-Press F3 in the game to inspect the playable character from three angles. Move the mouse horizontally to rotate and vertically to change the framing. Scroll to zoom. Space cycles through idle, walk, sprint and jump. R resets the framing. F3 or Esc returns to play. Street pedestrians retain the simpler models.
+Select Male or Female in the lobby. Click a named portrait to choose a hairstyle or hat color, then click a skin tone swatch. The portraits update to match. Drag the 3D character to rotate the close-up and select Full body to zoom out. Each character keeps its own hair selection until you exit the game. See [character credits](Play/Characters-credits.txt) for the model and hairstyle sources.
+
+Press F3 in the game to inspect the playable character from three angles. Move the mouse horizontally to rotate and vertically to change the framing. Scroll to zoom. Space cycles through idle, walk, sprint and jump. R resets the framing. F3 or Esc returns to play.
 
 Previous retains earlier player renders, source files and assets used by the model conversion scripts. Historical executables and build ZIPs have been removed. The new body is generated by Game/hero.gd with the profile mesh tools in Game/tailor.gd. Game/fitting.gd contains the interactive inspection view.
 
@@ -76,7 +79,7 @@ In F3, Space cycles through idle, walking, sprinting and a repeating jump. T swi
 
 ## Combat and equipment
 
-On foot, aim using the mouse. The reticle turns teal when it points at a character and flashes gold on contact. The first strike triggers retaliation. NPCs have 120 HP. Punches deal 10 damage and the baseball bat deals 24. Punching a hard surface costs 5 HP.
+On foot, aim using the mouse. Punching a hard surface costs 5 HP.
 
 - Left-click to punch or swing. Fists are always available outside the six slots.
 - Press 1 to equip the bat. Keys 2–6 start empty. Press 0, an empty slot or the equipped slot to return to fists.
@@ -99,25 +102,25 @@ From the project folder, run the following in PowerShell.
 Game/melee/combat_config.json controls damage, attack timing, ranges and AI. Game/melee/surface_impact_matrix.json maps surfaces to sounds, particles and marks. Set a path in audio_manifest.json to an imported res:// WAV or OGG and rebuild to replace a generated sound. Missing files use the synth settings. The signal combat.router.crime_committed_event carries the first impact for future listeners. The nine-bone models use a directional fall and a root-relative head zone. NPCs with a set_expression method can receive Mouth_Open and Angry weights. The current models have no facial animation controller.
 
 
-## Kamraz and street traffic
+## Kamraz and parked vehicles
 
-Press E near any car or auto-rickshaw to take the driver seat. Brake and press E again to get out. Vehicles you leave stay parked until you press R to reset the fleet. Two traffic cars share O'Connell Street with the auto-rickshaws. The suited man and office woman drive the cars, and the village elder drives all six autos. The player appears behind the wheel of the playable Kamraz when driving. The city has six civilian character models. See Play/Citizen-credits.txt for attribution. The playable Kamraz and both civilian traffic cars share a compact crossover adapted from RahulD's CC BY 4.0 model. Keep Play/Vehicle-credits.txt with the build. Run python Pipeline/kamraz.py from this folder with the original GLB at Temp/kamraz-source.glb to regenerate the asset. Earlier screenshots and recordings may show the previous vehicle and retain the earlier licensing conditions in Previous/pre-kamraz-swap/Vehicle-credits.txt.
+Press E near a vehicle to drive. Brake and press E again to get out. Vehicles stay parked until you press R to reset the fleet. In solo play, six taxis and two extra cars start along the curbs of North Avenue and South Avenue. The Kamraz is adapted from RahulD's CC BY 4.0 model. Keep Play/Vehicle-credits.txt with the build. Run python Pipeline/kamraz.py from this folder with the original GLB at Temp/kamraz-source.glb to regenerate the asset. Earlier screenshots and recordings may show the previous vehicle and retain the earlier licensing conditions in Previous/pre-kamraz-swap/Vehicle-credits.txt.
 
-## Police response
+## Legacy NPC tests
 
-Start Play/Combat Debug.cmd and press F8 then F10 to trigger Heat. The first unit takes a marked sedan when a clear off-camera approach is available. It uses a looping spatial siren and flashing roof bar. The driver gets out to continue on foot at close range or if the road is blocked. Further officers arrive on foot. Use E to enter the patrol sedan. Keep Play/Police-credits.txt with distributed copies of the game.
+Standalone developer tests use Game/perf/npc_fixture.gd for pedestrians, drivers and police. These test scenes and the crowd models are excluded from the player build. Keep Play/Police-credits.txt and Play/Citizen-credits.txt with their source assets.
 
 Pipeline/crowd.py Temp officer and Pipeline/patrol.py convert the original GLBs stored by Sketchfab ID under Temp. The latter uses fast-simplification 0.2.0. The game needs neither a network connection nor a Sketchfab credential.
 
 ## Streaming and performance
 
-The play area uses 32 m cells. F2 cycles through Low (86 m), Medium (114 m) and High (150 m) detail ranges, measured to the nearest edge of each cell. The game reads another 14 m ahead on a background thread and retains cells for 6 m beyond that to avoid reloading on small direction changes. F8 in the debug launcher shows the radius, resident cell count and unloads. Structural geometry, collision proxies, shared assets and a bounded actor pool stay available. Nearby pedestrians and traffic get full updates. Distant traffic updates at about 10 Hz and ordinary ambient actors recycle beyond 68 m. Police resources are requested on demand.
+The play area uses 32 m cells. F2 cycles through Low (86 m), Medium (114 m) and High (150 m) detail ranges, measured to the nearest edge of each cell. The game reads another 14 m ahead on a background thread and retains cells for 6 m beyond that to avoid reloading on small direction changes. F8 in the debug launcher shows the radius, resident cell count and unloads. Structural geometry, collision proxies and shared assets stay available.
 
 After editing city.gd or the kit geometry, regenerate Game/stream/dublin.bin with the Godot console using --headless --path Game --script res://stream/bake.gd. The Windows build script runs this automatically. Use --headless --path Game res://perf/stream_check.tscn for the four-lap residency test or --path Game res://perf/route.tscn for the 400-frame rendered benchmark with VSync disabled. Neither scene ships in the release.
 
 ## LimboAI and Godot Navigation
 
-Run Play/Navigation Test.cmd to watch a civilian and an officer take opposite paths around the fruit cart. Esc exits. The test uses the existing actors and movement collision checks. It runs separately from the normal city simulation. The main game uses Game/navigation/city_ai.tres for civilian and police decisions. Active walkers use Godot paths and local avoidance. Stable patrol and pursuit decisions run at 10 Hz, with movement updated every physics step. Combat takes control of the pose and uses the path for steering. Officers share the last reported or observed position and search there when sight is lost.
+Run Play/Navigation Test.cmd to watch a civilian and an officer take opposite paths around the fruit cart. Esc exits. The test uses the existing actors and movement collision checks. It runs separately from the normal city simulation. The test uses Game/navigation/city_ai.tres for civilian and police decisions. Active walkers use Godot paths and local avoidance. Stable patrol and pursuit decisions run at 10 Hz, with movement updated every physics step. Combat takes control of the pose and uses the path for steering. Officers share the last reported or observed position and search there when sight is lost.
 
 LimboAI 1.6.0 is installed in Game/addons/limboai for Windows x64 and Android. The official GDExtension ZIP in Temp has SHA-256 20e2559d4000efee4495a2e361b0c3cc1d0c51d38a9cc062d335e020de1a405f. Keep the LimboAI licence notices with releases. Windows builds require liblimboai.windows.template_release.x86_64.dll alongside Intropia.exe.
 
@@ -127,9 +130,9 @@ For automated verification use the portable console editor from this folder with
 
 ## Vehicle impacts
 
-The shared driving controller has a 120 km/h forward limit. Each accepted Node3D move sweeps the chassis against nearby actors in relative coordinates. Repositioning a pooled car does not count as a move. The vehicle and character pair has a 450 ms cooldown. Damage, distance, timing, braking, reaction and speed thresholds live in Game/config/vehicle_collision_tiers.json. Normal traffic keeps its local cruising speed.
+The shared driving controller has a 120 km/h forward limit. Each accepted Node3D move sweeps the chassis against nearby actors in relative coordinates. Repositioning a pooled car does not count as a move. The vehicle and character pair has a 450 ms cooldown. Damage, distance, timing, braking, reaction and speed thresholds live in Game/config/vehicle_collision_tiers.json.
 
-Use Play/Combat Debug.cmd on Windows. On foot on an open north-south street, press F8, then [ or ] to select 20, 40, 60, 80 or 110 km/h. Press F12 to send a test car down a clear approach. The test temporarily bypasses anticipatory braking for that car until contact or the end of the run. The ordinary collision and recovery systems handle the result. The debug panel shows current speed, last contact, tier, HP loss, secondary damage and braking. R resets traffic. The overlay and launcher keys are disabled in the release executable.
+Press F8 in the debug build to view speed, contact damage and the vehicle count. Press R to reset the parked vehicles.
 
 The nine-bone actors and player use timed knockdown and recovery poses with swept horizontal travel, gravity arcs and bounce damping. Normal AI resumes after the recovery. The Compatibility renderer uses pooled surface meshes for road and wall marks and per-vehicle shaders for car damage. Rickshaws use simplified impact marks. Gameplay pauses the victim pose during hitstop while player steering and pedal input remain live.
 

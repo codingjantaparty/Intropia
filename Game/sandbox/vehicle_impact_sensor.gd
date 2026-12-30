@@ -133,9 +133,13 @@ func strike(v,n,kmh,tier,zone,reverse,velocity):
 	var drag=rng.randf_range(params.drag[0],params.drag[1])
 	if manual:
 		# Keep steering, throttle and brake input live, including during pose hitstop.
-		game.speed*=1-drag
-		game.yaw+=side*params.jolt*.31
-		game.spring+=params.jolt*5
+		if v is RigidBody3D:
+			v.linear_velocity*=1.0-drag
+			v.angular_velocity+=Vector3.UP*(side*params.jolt*0.31)
+		else:
+			game.speed*=1-drag
+			game.yaw+=side*params.jolt*.31
+			game.spring+=params.jolt*5
 	elif driver or police:
 		var flee=driver and driver.personality=="AGGRESSIVE" and kmh>=cfg.panicKmh and rng.randf()<cfg.fleeChance
 		var controller=driver if driver else v
@@ -204,7 +208,7 @@ func braking(v,controller,dt):
 	return true
 
 func launch_test():
-	if not OS.is_debug_build() or game.driving or bus.body.down or test_vehicle:return
+	if not bus.simulate_npcs or not OS.is_debug_build() or game.driving or bus.body.down or test_vehicle:return
 	var speed=cfg.presets[preset]/3.6
 	for v in game.traffic:
 		if not v.has_node("Body") or game.parked.has(v):continue

@@ -329,7 +329,7 @@ async function refresh(){
   ).join(''):'<tr><td colspan="4" style="color:#8892ab">No active rooms</td></tr>';
   const allP=[];d.rooms.forEach(rm=>rm.list.forEach(p=>allP.push({...p,room:rm.title,rkey:rm.key})));
   $('playerBody').innerHTML=allP.length?allP.map(p=>
-    '<tr><td>'+esc(p.nick)+'</td><td>'+esc(p.room)+'</td><td>'+p.ping+' ms</td><td>'+(p.character===1?'Emily':'Max')+'</td><td><button class="pink" data-act="/api/kick" data-key="'+esc(p.rkey)+'" data-id="'+p.id+'">Kick</button></td></tr>'
+    '<tr><td>'+esc(p.nick)+'</td><td>'+esc(p.room)+'</td><td>'+p.ping+' ms</td><td>'+(p.character===1?'Female':'Male')+'</td><td><button class="pink" data-act="/api/kick" data-key="'+esc(p.rkey)+'" data-id="'+p.id+'">Kick</button></td></tr>'
   ).join(''):'<tr><td colspan="5" style="color:#8892ab">No players connected</td></tr>';
   $('repCount').textContent=d.reports.length;
   $('repBody').innerHTML=d.reports.length?d.reports.slice(0,15).map(rep=>

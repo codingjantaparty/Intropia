@@ -26,7 +26,7 @@ func setup(city):
 var warming=false
 
 func prefetch():
-	if seat or warming:return
+	if not bus.simulate_npcs or seat or warming:return
 	warming=true
 	for path in [MODEL,"res://crowd/officer.glb"]:ResourceLoader.load_threaded_request(path)
 
@@ -37,15 +37,16 @@ func finish_prefetch():
 	ensure_loaded()
 
 func ensure_loaded():
-	if seat:return
+	if has_node("Body"):return
 	var model=ResourceLoader.load_threaded_get(MODEL) if warming else load(MODEL)
 	var _uniform=ResourceLoader.load_threaded_get("res://crowd/officer.glb") if warming else null
 	warming=false
 	var body=model.instantiate()
 	body.name="Body"
 	add_child(body)
-	seat=g.Actors.driver(self,g.Actors.OFFICER)
-	seat.position+=Vector3(0,-.055,-.06)
+	if bus.simulate_npcs:
+		seat=g.Actors.driver(self,g.Actors.OFFICER)
+		seat.position+=Vector3(0,-.055,-.06)
 	g.shade(self,1.02,2.02)
 	var k=Kit.new(body)
 	k.put(0,1.533,.15,1.11,.052,.244,"172037")
@@ -135,6 +136,7 @@ func flash():
 		lamps[i].get_child(0).material_override.emission_energy_multiplier=2.4 if on else .04
 
 func dispatch(unit):
+	if not bus.simulate_npcs:return
 	ensure_loaded()
 	if g.driving and g.car==self:return
 	if not g.driving and g.car==self:g.select_vehicle(g.fleet[0])

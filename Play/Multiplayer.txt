@@ -1,6 +1,6 @@
 INTROPIA   /   DUBLIN, IRELAND
 
-Use this Dublin build for everyone in the room (network version 3).
+Use the same build for everyone on LAN (version 8). Online uses version 7.
 You start on O'Connell Street facing the Spire. Turn around to head south
 to the River Liffey. Keep left or right of the monument to cross the bridge.
 This district covers about 640 by 640 metres. See Dublin-credits.txt.
@@ -31,7 +31,7 @@ Space brakes. R resets your position. Hold Tab to see the room's players.
 
 Press Esc and then Q to leave. The host closes the room for everyone.
 Esc pauses your own controls while other players keep playing. Close the
-game window to quit. Use Play solo for the Dublin with NPC traffic.
+game window to quit. Solo play also has eight empty cars and taxis parked along the avenues.
 
 SOCIAL PLAY     /     Use the same updated build on every PC
 
@@ -47,12 +47,12 @@ keys to choose someone else, then press 7, 8, 9 or 0. The other player
 can press Y to accept or N to decline. N also cancels a sent invitation.
 Requests expire after 10 seconds. Either player can end a gesture with E.
 
-Gold dots on the minimap mark seating areas. Look for the benches on the
-pavements by the starting cars, the table next to Liffey Chai and the
-charpais opposite Liffey Dhaba. Walk up to a free spot and press E to sit.
-Press E again to stand. Up to four people can sit around either table.
+C sits on the closest free chair, bench, stool, booth or lounger.
+Press C again to stand. On open, dry ground use L to sit, L again
+to lie on your side, and L once more to stand. E also stands you up.
+Use matching client and server builds for these actions.
 
-T opens text chat for everyone in this room. Enter sends a message and Esc
+Y opens text chat for everyone in this room. Enter sends a message and Esc
 closes the input. Messages are limited to 96 characters. Chat is public to
 the room even when you are seated together or riding in a car.
 
@@ -66,5 +66,5 @@ The host shows 0 ms. Dots mean a first measurement is pending. The top of
 the screen also shows your own ping. Network conditions affect responsiveness.
 
 Names, appearances, movement, jumps, social actions and personal cars are
-shared. NPCs, combat, police, traffic, clocks and damage remain local.
+shared. Combat, clocks and damage remain local. Only players populate the island.
 There is no PvP or player-to-player collision simulation.

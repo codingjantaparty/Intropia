@@ -15,7 +15,7 @@ func _init(city):
 	bus=city
 	c=bus.cfg
 	g=bus.g
-	bus.CrimeCommittedEvent.connect(report)
+	if bus.simulate_npcs:bus.CrimeCommittedEvent.connect(report)
 
 func clear():
 	level=0
@@ -53,6 +53,7 @@ func report(data):
 		witness.icon.text="!  %.1f"%left
 
 func increase(point=null):
+	if not bus.simulate_npcs:return
 	last_seen=g.pos if point==null else point
 	level=mini(c.maxHeat,level+1)
 	hidden=0

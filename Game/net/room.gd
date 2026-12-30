@@ -6,7 +6,8 @@ signal closed(message)
 signal rejected_motion
 const LIMIT=20
 const MAX_ONLINE_LIMIT=150
-const VERSION=7
+const LAN_VERSION=8
+const ONLINE_VERSION=7
 const INTERVAL_MS=50
 const IDLE_INTERVAL_MS=250
 const State=preload("res://net/player_state.gd")
@@ -106,7 +107,7 @@ static func clean(value:String,limit:int):
 
 func join_online(url:String,room_name:String,person:Dictionary):
 	if peer or online:return ERR_ALREADY_IN_USE
-	if not State.valid_look(person.look):return ERR_INVALID_PARAMETER
+	if not State.valid_look(person.look,person.get("character",0)):return ERR_INVALID_PARAMETER
 	var socket=WebSocketPeer.new()
 	socket.inbound_buffer_size=262144
 	socket.outbound_buffer_size=262144
@@ -135,11 +136,15 @@ func _poll_ws(now:int):
 	if st==WebSocketPeer.STATE_OPEN:
 		if not ws_joined:
 			ws_joined=true
-			ws_send_json({
-				"type":"join","version":VERSION,"room":ws_room,
-				"nick":profile.nick,"look":[profile.look.x,profile.look.y,profile.look.z],
-				"character":int(profile.get("character",0)),
-			})
+			# Older online clients only understand three color indices.
+			var character=int(profile.get("character",0))
+			var entry={
+				"type":"join","version":ONLINE_VERSION,"room":ws_room,
+				"nick":profile.nick,"look":[profile.look.x,profile.look.y if character==1 else 0,profile.look.z],
+				"character":character,
+			}
+			if character==0:entry.hairstyle=profile.look.y
+			ws_send_json(entry)
 		while ws.get_available_packet_count()>0:
 			var pkt=ws.get_packet()
 			if ws.was_string_packet():
@@ -160,10 +165,12 @@ func _parse_members(raw:Dictionary):
 		var id=int(k)
 		var m=raw[k]
 		var l=m.look
+		var character=int(m.get("character",0))
+		var hair=int(m.get("hairstyle",0)) if character==0 else int(l[1])
 		out[id]={
 			"nick":str(m.nick),"slot":int(m.slot),
-			"look":Vector3i(int(l[0]),int(l[1]),int(l[2])),
-			"character":int(m.get("character",0)),
+			"look":Vector3i(int(l[0]),hair,int(l[2])),
+			"character":character,
 			"key":int(m.key),
 		}
 	return out
@@ -177,7 +184,7 @@ func _parse_action(a:Dictionary):
 	var out=a.duplicate()
 	if out.has("pos"):out["pos"]=_parse_vec3(out["pos"])
 	if out.has("exit"):out["exit"]=_parse_vec3(out["exit"])
-	for key in ["index","partner","driver","start","end"]:
+	for key in ["index","partner","driver","start","end","lie"]:
 		if out.has(key):out[key]=int(out[key])
 	if out.has("yaw"):out["yaw"]=float(out["yaw"])
 	return out
@@ -302,7 +309,7 @@ func _handle_ws_binary(pkt:PackedByteArray):
 
 func host(number:int,label:String,person:Dictionary):
 	if peer:return ERR_ALREADY_IN_USE
-	if number<1024 or number>65535 or not State.valid_look(person.look):return ERR_INVALID_PARAMETER
+	if number<1024 or number>65535 or not State.valid_look(person.look,person.get("character",0)):return ERR_INVALID_PARAMETER
 	var link=ENetMultiplayerPeer.new()
 	# A small admission queue lets the 21st player receive a clear refusal.
 	var err=link.create_server(number,LIMIT+3)
@@ -321,7 +328,7 @@ func host(number:int,label:String,person:Dictionary):
 
 func join(address:String,number:int,person:Dictionary):
 	if peer:return ERR_ALREADY_IN_USE
-	if number<1024 or number>65535 or not State.valid_look(person.look):return ERR_INVALID_PARAMETER
+	if number<1024 or number>65535 or not State.valid_look(person.look,person.get("character",0)):return ERR_INVALID_PARAMETER
 	var link=ENetMultiplayerPeer.new()
 	var err=link.create_client(address,number)
 	if err!=OK:return err
@@ -335,7 +342,7 @@ func join(address:String,number:int,person:Dictionary):
 func _connected():
 	if not peer or hosting:return
 	me=multiplayer.get_unique_id()
-	request_entry.rpc_id(1,VERSION,profile.nick,profile.look,int(profile.get("character",0)))
+	request_entry.rpc_id(1,LAN_VERSION,profile.nick,profile.look,int(profile.get("character",0)))
 
 func _incoming(id):
 	if not peer or shutting:return
@@ -369,9 +376,9 @@ func request_entry(version:int,nick:String,look:Vector3i,character:int=0):
 	var id=multiplayer.get_remote_sender_id()
 	if not hosting or shutting or not pending.has(id) or members.has(id):return
 	var error=""
-	if version!=VERSION:error="Different game version. Use the same build as the host."
+	if version!=LAN_VERSION:error="Different game version. Use the same build as the host."
 	elif members.size()>=LIMIT:error="Room full. All 20 places are taken."
-	elif clean(nick,16).is_empty() or nick.length()>32 or not State.valid_look(look) or character not in [0,1]:error="Invalid player profile."
+	elif clean(nick,16).is_empty() or nick.length()>32 or not State.valid_look(look,character):error="Invalid player profile."
 	elif safety.contains_private_info(nick):error="Display name cannot contain phone, email, or IP."
 	if not error.is_empty():
 		denied.rpc_id(id,error)

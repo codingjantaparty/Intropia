@@ -1,4 +1,4 @@
-extends "res://main.gd"
+extends "res://perf/npc_fixture.gd"
 func _ready():
 	super._ready()
 	test=true
@@ -13,7 +13,8 @@ func scenario(index,person,distance):
 	var t=city.traffic[v]
 	t.personality="NORMAL"
 	t.horns=0
-	v.position=Vector3(t.lane,0,0)
+	# Start on South Avenue, clear of the island's central fountain.
+	v.position=Vector3(t.lane,0,125)
 	player.visible=person==player
 	person.show()
 	person.position=v.position-v.basis.z*distance
@@ -63,11 +64,10 @@ func check():
 	var t=scenario(6,player,4)
 	var obstacle=traffic[7]
 	obstacle.show()
-	obstacle.position=Vector3(t.lane+2.6,0,-4)
-	# The Dublin boulevard is wide enough to pass on either side.
+	obstacle.position=t.v.position+Vector3(2.6,0,-4)
 	var outer=traffic[5]
 	outer.show()
-	outer.position=Vector3(t.lane-2.6,0,-4)
+	outer.position=t.v.position+Vector3(-2.6,0,-4)
 	for i in 600:t.tick(1.0/60)
 	assert(t.state=="BLOCKED" and t.speed==0 and is_equal_approx(t.v.position.x,t.lane))
 	outer.hide()
@@ -87,7 +87,7 @@ func check():
 	print("PASS occupied lane waits, second pedestrian interrupts and traffic resumes")
 	t=scenario(6,player,4)
 	obstacle.show()
-	obstacle.position=Vector3(t.lane,0,5.9)
+	obstacle.position=t.v.position+Vector3.BACK*5.9
 	for i in 500:t.tick(1.0/60)
 	assert(t.state=="BLOCKED" and t.speed==0)
 	player.position.x+=5

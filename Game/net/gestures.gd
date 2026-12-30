@@ -1,4 +1,5 @@
 extends RefCounted
+const Rest=preload("res://rest.gd")
 # Analytic two-link reach in avatar space. No animation data crosses the wire.
 static func reach(h,i,target,weight=1.):
 	var arm=h.shoulders[i]
@@ -22,29 +23,16 @@ static func lower_body(h,drop):
 	h.torso.position+=adjust
 	for hip in h.hips:hip.position+=adjust
 
-static func sit(h,ground=false,inside=false,t=0.0,mix=1.0):
+static func passenger(h,t):
 	var breath=sin(t*2.1)
-	var look_s=sin(t*0.68)
-	var drop=(.765 if ground else (0. if inside else .327))*mix
-	lower_body(h,drop)
-	# Relaxed breathing torso & subtle head glance so sitting feels alive instead of frozen.
-	var lean_x=(.08 if inside else (-.06 if ground else -.10))+.022*breath
-	h.torso.rotation=Vector3(lean_x*mix,0.03*look_s*mix,0.018*sin(t*1.05)*mix)
-	h.head.rotation=Vector3((-0.05-0.025*breath)*mix,0.14*look_s*mix,0.04*sin(t*0.85)*mix)
+	h.torso.rotation=Vector3(.08+.022*breath,.03*sin(t*.68),.018*sin(t*1.05))
+	h.head.rotation=Vector3(-.05-.025*breath,.14*sin(t*.68),.04*sin(t*.85))
 	for i in 2:
-		var side=i*2-1
-		var toe_tap=0.0 if inside else (0.045*maxf(0.0,sin(t*2.3+i*1.6)) if not ground else 0.02*sin(t*1.2+i*2.1))
-		var thigh=(2.14 if ground else 1.55)*mix
-		var shin=(-1.13 if ground else (-1.11 if inside else -1.59))*mix
-		var spread=(-.11 if ground else -.16)*side*mix
-		h.hips[i].rotation=Vector3(thigh,spread,0)
-		h.knees[i].rotation.x=shin
-		h.ankles[i].rotation.x=-(thigh+shin)+toe_tap*mix
-		# Hands settle onto knees/thighs (bench/car) or rest casually forward (ground)
-		if ground:
-			reach(h,i,Vector3(side*(.17+.01*breath),1.02-drop+.125,-.28+.03*side*look_s),mix)
-		else:
-			reach(h,i,Vector3(side*(.16+.01*breath),1.02-drop+.015*breath,-.33),mix)
+		var side=2*i-1
+		h.hips[i].rotation=Vector3(1.55,-.16*side,0)
+		h.knees[i].rotation.x=-1.11
+		h.ankles[i].rotation.x=-.44
+		reach(h,i,Vector3(side*(.16+.01*breath),1.02+.015*breath,-.33))
 
 static func dance(h,t,mix):
 	# Expressive 3-phase choreographed street dance (7.1s loop, synced across multiplayer).
@@ -90,13 +78,21 @@ static func dance(h,t,mix):
 		var target=t1*ph1+t2*ph2+t3*ph3
 		reach(h,i,target,mix)
 
-static func animate(h,a,clock):
+static func animate(h,a,clock,places=null):
+	if Rest.active(a):
+		var seat=places.get_seat(a.index) if places and a.kind=="seat" else null
+		Rest.animate(h,a,clock,seat)
+		return
+	gesture(h,a,clock)
+	h.sync_rig()
+
+static func gesture(h,a,clock):
 	var t=maxf(0,(clock-a.start)*.001)
 	var mix=smoothstep(0.,.28,t)
 	if a.end:mix*=smoothstep(0.,.27,(a.end-clock)*.001)
 	h.grip(false)
-	if a.kind=="ride" or a.kind=="seat":
-		sit(h,false,a.kind=="ride",t,1.0 if a.kind=="ride" else mix)
+	if a.kind=="ride":
+		passenger(h,t)
 		return
 	if a.kind=="pair":
 		paired(h,a,t,mix)
@@ -120,7 +116,6 @@ static func animate(h,a,clock):
 			h.torso.rotation.x+=(.108+.05*chuckle)*mix
 			reach(h,1,Vector3(-.028,1.16,-.20),mix)
 			reach(h,0,Vector3(-.13,1.52+.025*chuckle,-.26),mix)
-		5:sit(h,true,false,t,mix)
 
 
 static func paired(h,a,t,mix):

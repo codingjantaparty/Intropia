@@ -9,8 +9,8 @@ static func box_normal(dx,dz,rx,rz):
 	if rx-absf(dx)<rz-absf(dz):return Vector3.RIGHT if dx>0 else Vector3.LEFT
 	return Vector3.BACK if dz>0 else Vector3.FORWARD
 
-static func normal(p,r,_traffic=false,_vehicle=false):
-	return Map.normal(p,r)
+static func normal(p,r,_traffic=false,_vehicle=false,use_height=false):
+	return Map.normal(p,r,use_height)
 
 static func chassis(point,r,traffic):
 	var n=normal(point,r+.02,traffic,true)

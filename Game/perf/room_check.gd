@@ -30,7 +30,7 @@ func service():
 func client():
 	var r=service()
 	clients.append(r)
-	var err=r.join("127.0.0.1",port,{"nick":"Amar","look":Vector3i(2,2,4)})
+	var err=r.join("127.0.0.1",port,{"nick":"Amar","look":Vector3i(2,5,4)})
 	assert(err==OK)
 	return r
 
@@ -58,15 +58,16 @@ func run():
 	invalid=probe.duplicate()
 	invalid[1]=2
 	invalid[11]=1
-	invalid[15]=45
+	invalid[15]=55
 	check(State.new(probe).validate(invalid)==State.INVALID,"invalid driving speed rejected")
 	check(not State.valid_look(Vector3i(4,0,1)) and not State.valid_look(Vector3i(1,-1,2)),"invalid avatar indices rejected")
+	check(not State.valid_look(Vector3i(0,6,0)) and not State.valid_look(Vector3i(0,3,0),1),"character-specific hair limits")
 	var a=client()
 	var b=client()
 	if not check(await until(func():return a.members.size()==3 and b.members.size()==3),"3 peers in lobby"):
 		get_tree().quit(1)
 		return
-	check(a.members[a.me].nick!=b.members[b.me].nick and a.members[a.me].look==Vector3i(2,2,4),"duplicate names and avatar replication")
+	check(a.members[a.me].nick!=b.members[b.me].nick and b.members[a.me].look==Vector3i(2,5,4),"duplicate names and bald Max on another client")
 	server.launch()
 	check(await until(func():return a.running and b.running),"host starts all clients")
 	var f=State.initial(a.members[a.me])

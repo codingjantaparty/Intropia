@@ -7,8 +7,8 @@ static func civilian_kind(index):
 	return CIVILIANS[index%CIVILIANS.size()]
 
 const MODELS=[
-	preload("res://crowd/suit.glb"),preload("res://crowd/office.glb"),
-	preload("res://crowd/boy.glb"),preload("res://crowd/girl.glb")]
+	"res://crowd/suit.glb","res://crowd/office.glb",
+	"res://crowd/boy.glb","res://crowd/girl.glb"]
 const DRIVER_SEAT=Vector3(.36,.801,.199)
 const TAXI_SEAT=Vector3(.337,.72,-.02)
 const PATROL_SEAT=Vector3(.344,.527,.155)
@@ -18,7 +18,7 @@ const TAXI_RADIUS=.354
 static func human(parent,kind):
 	var person=Node3D.new()
 	parent.add_child(person)
-	var scene=load("res://crowd/officer.glb") if kind==OFFICER else MODELS[kind]
+	var scene=load("res://crowd/officer.glb" if kind==OFFICER else MODELS[kind])
 	var model=scene.instantiate()
 	person.add_child(model)
 	model.rotation.y=PI
@@ -81,14 +81,30 @@ static func cabin(body):
 			glass.cull_mode=BaseMaterial3D.CULL_BACK
 			body.set_surface_override_material(i,glass)
 
-static func car(parent):
-	var vehicle=preload("res://vehicles/kamraz.glb").instantiate()
-	vehicle.name="Kamraz"
+static func _wrap_rigid(model:Node3D,parent:Node3D,body_name:String,source_path:String)->RigidBody3D:
+	var body=RigidBody3D.new()
+	body.set_script(preload("res://sandbox/physics_vehicle.gd"))
+	body.name=body_name
+	body.set_meta("source_scene",source_path)
+	var children=model.get_children()
+	for child in children:
+		child.owner=null
+		model.remove_child(child)
+		body.add_child(child)
+	model.free()
+	parent.add_child(body)
+	return body
+
+static func car(parent,physical=true):
+	var model=preload("res://vehicles/kamraz.glb").instantiate()
+	var vehicle:Node3D=_wrap_rigid(model,parent,"Kamraz","res://vehicles/kamraz.glb") if physical else model
+	if not physical:
+		vehicle.name="Kamraz"
+		parent.add_child(vehicle)
 	vehicle.set_meta("compact",true)
 	for mesh in vehicle.find_children("*","MeshInstance3D",true,false):
 		mesh.lod_bias=.35
 		mesh.visibility_range_end=52
-	parent.add_child(vehicle)
 	# Per-end trim follows the damaged bumper instead of hanging in midair.
 	for side in [-1,1]:
 		var trim=Kit.new(vehicle.get_node("Body"))
@@ -105,16 +121,17 @@ static func car(parent):
 	cabin(vehicle.get_node("Body"))
 	return vehicle
 
-static func taxi(parent):
-	var vehicle=preload("res://vehicles/taxi.glb").instantiate()
-	vehicle.name="Taxi"
+static func taxi(parent,physical=true):
+	var model=preload("res://vehicles/taxi.glb").instantiate()
+	var vehicle:Node3D=_wrap_rigid(model,parent,"Taxi","res://vehicles/taxi.glb") if physical else model
+	if not physical:
+		vehicle.name="Taxi"
+		parent.add_child(vehicle)
 	vehicle.set_meta("taxi",true)
 	for mesh in vehicle.find_children("*","MeshInstance3D",true,false):
 		mesh.lod_bias=.35
 		mesh.visibility_range_end=52
-	parent.add_child(vehicle)
 	cabin(vehicle.get_node("Body"))
-	driver(vehicle,0)
 	return vehicle
 
 static func size_of(vehicle):

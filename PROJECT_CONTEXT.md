@@ -4,6 +4,20 @@
 
 Intropia is a playable third-person game set in central Dublin, Ireland. The current milestone is a Windows x64 free-roam demo. The latest multiplayer milestone adds social gestures, shared tables, chat, passenger rides and ping.
 
+## Current population
+
+Only players appear on the island. Solo keeps six empty taxis and two extra cars parked along the avenues. Multiplayer keeps each player’s personal car. NPC models and the legacy population scenarios remain available for standalone development tests through `Game/perf/npc_fixture.gd` and are excluded from the Windows export. Earlier notes below describe historical NPC behavior.
+
+## Character movement
+
+`Game/motion.gd` is a local copy of MCV India’s movement controller. `Game/hero.gd` adapts its poses to the Male and Female skeletons, using each leg’s measured length and each boot’s sole dimensions. Intropia still uses Shift to sprint and Space to jump. The MCV license is in `Play/MCV-Motion-LICENSE.txt`.
+
+Run `godot --headless --path Game --script res://perf/gait_check.gd` from the project root to check both rigs at 30, 60 and 120 Hz. `Play/Movement-Preview.mp4` shows walking, sprinting and jumping from the side and front.
+
+## Sitting and reclining
+
+C selects the closest free seat registered by `Game/island/builder.gd`. L cycles through sitting on open ground, reclining and standing. The poses in `Game/rest.gd` use the skinned rig and shared action timestamps. Keep the timing constants in sync with `Server/server.js`. Run `godot --headless --path Game --script res://perf/rest_check.gd` and `godot --headless --path Game res://perf/social_check.tscn` for the island and multiplayer checks. See `Play/Rest-Preview.mp4` for both characters.
+
 ## Start here
 
 | Goal | What to do after extracting the entire project folder |
@@ -29,7 +43,7 @@ The owner's latest explicit request takes priority over this snapshot. Check the
 ## Social play handoff
 
 - Keep working in this folder. Do not regenerate the full project ZIP unless requested. Share only the Windows player build with friends. All peers need the same network version.
-- Network version 3 uses Dublin coordinates and the updated spawn layout. The Social node under Room manages interactions. The host measures ping with a periodic echo and shares a clock estimate. Game/net/social.gd owns invites, reservations and reliable action changes. Each movement packet carries a separate action revision. The host pins the foot pose during actions and keeps checking personal car motion. Release rebases the movement guard. Keep the cleanup paths for respawn, driver exit and disconnection.
+- LAN version 8 supports six hair indices for Male and three for Female. Online version 7 carries the male hairstyle in an optional hairstyle field so older servers can still accept the profile. The Social node under Room manages interactions. The host measures ping with a periodic echo and shares a clock estimate. Game/net/social.gd owns invites, reservations and reliable action changes. Each movement packet carries a separate action revision. The host pins the foot pose during actions and keeps checking personal car motion. Release rebases the movement guard. Keep the cleanup paths for respawn, driver exit and disconnection.
 - Game/net/hangouts.gd defines stable seat indices and batches the furniture. Game/net/social_view.gd handles input, chat, prompts and mounting after vehicle interpolation. Game/net/gestures.gd applies procedural poses to the current rig. The two-arm reach targets use model coordinates, a shared host timeline and the spacing in social.gd. No external clips are required.
 - Game/perf/social_check.tscn checks network behavior on UDP 31996. Game/perf/social_view.tscn exercises the game and writes rendered checks to Temp on a graphical run using port 31992. Launch two instances of Game/perf/social_duo.tscn with -- host-test and -- guest-test on port 31993 to exercise actual inputs, chat, gesture acceptance and passenger driving. Use real time for the network checks.
 - B and the number keys select gestures. Left and right arrows select a friend. Y accepts, N declines or cancels. T opens room-wide text chat. E sits, boards, exits or ends an action. Gold radar dots mark seats. The lobby and Tab list peer round-trip times.
@@ -37,7 +51,7 @@ The owner's latest explicit request takes priority over this snapshot. Check the
 ## Multiplayer handoff
 
 - [Play instructions](Play/Multiplayer.txt) and [lobby preview](Play/Lobby.png). Launch the same build on each PC. The host creates a room and shares a reachable address and UDP port (27960 by default). Friends paste the endpoint into Join a room. The host clicks Start game. The roster includes up to 20 players with late joining. Hold Tab to see the list and use Esc then Q to leave. Closing the host ends the room.
-- The launch scene is `Game/net/start.tscn`. Its script keeps the service at a stable RPC path and creates the existing city on demand. `lobby.gd` and `skyline.gd` handle the menus. `avatar.gd` and `fabric.gdshader` apply four outfits, three haircuts and five skin tones to the preview, local rig, seated player and remote rigs. Keep appearance changes per instance.
+- The launch scene is `Game/net/start.tscn`. Its script keeps the service at a stable RPC path and creates the existing city on demand. `lobby.gd` and `skyline.gd` handle the menus. `avatar.gd` applies outfits, hair and skin tones to the preview, local rig, seated player and remote rigs. Male uses five black styles and Bald from `characters/male/hairstyles/styles.gd`. Female has three hair and hat color choices. Regenerate the 2D portraits with Godot using `--path Game --script ../Pipeline/appearance_previews.gd` after changing the models or appearance options. Run `--headless --path Game --script res://perf/hairstyle_check.gd` to verify switching and attachment. Keep appearance changes per instance.
 - `Game/net/room.gd` uses Godot ENet. The host assigns slots, resolves duplicate names, validates admission and handles departures. Reliable messages carry membership, launch, reset and disconnect events. Unreliable updates carry player and car transforms, gait, jump timing and steering. Each client's simulation owns its movement. `player_state.gd` validates sequence, generation, finite numbers, bounds, speeds, displacement budgets and driving transitions. This is a lightweight trust model for friends.
 - `Game/net/replicas.gd` interpolates remote characters, tags, wheels and parked cars outside the NPC and damage pools. Each player gets a personal Kamraz. Player-to-player collisions, PvP and shared combat, AI and damage are outside this milestone. Pedestrians, police and clocks are local. Ambient road traffic and the full vehicle selection are preserved in solo. No host migration, public listing or relay is provided.
 - `Game/perf/room_check.tscn` runs loopback admission and replication checks with 20 participants. `room_view.tscn` exercises avatar changes, in-game replicas, leaving and solo fallback. Launch two separate instances of `duo_check.tscn` with `-- host-test` and `-- guest-test` to check walking, jumping and driving via the actual game inputs. Run network tests at real time and allow their local UDP ports (31971 through 31979, 31985 and 31989) to be free.

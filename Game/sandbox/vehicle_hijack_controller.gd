@@ -16,6 +16,7 @@ func reset():
 		g.combat.world.hurtboxes.erase(n.get_instance_id())
 
 func eject(v,rage=false,fire=false):
+	if not bus.simulate_npcs:return
 	if v==bus.population.patrol:
 		v.dismount()
 		v.silence()

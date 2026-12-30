@@ -130,7 +130,7 @@ def convert_glb(src_path, out_path, scale=1.0, emily_materials=False, extras=Non
 
 convert_glb(
     "Temp/max-source.glb",
-    "Game/characters/max.glb",
+    "Game/characters/male/max.glb",
     scale=1.0,
     emily_materials=False,
     extras={
@@ -142,7 +142,7 @@ convert_glb(
 )
 convert_glb(
     "Temp/emily-source.glb",
-    "Game/characters/emily.glb",
+    "Game/characters/female/emily.glb",
     scale=1.68 / 3.1805,
     emily_materials=True,
     extras={

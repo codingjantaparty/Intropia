@@ -155,45 +155,37 @@ func checks():
 	for actor in combat.targets:actor.hide()
 	for vehicle in traffic:vehicle.hide()
 	pos=car.position+car.basis.x*-2.2
+	pos.y=0.0
 	toggle_vehicle()
 	assert(driving)
 	fresh(d)
 	health=100
-	pos=Vector3(148.95,0,72)
-	car.position=pos
-	yaw=0
-	car.rotation.y=0
-	speed=23
-	for i in 22:
+	# Jolt angled right-side scrape along the Nightclub west wall (x=150.0).
+	var wall_yaw=-0.04
+	car.teleport(Transform3D(Basis(Vector3.UP,wall_yaw),Vector3(148.92,0,72)),Basis(Vector3.UP,wall_yaw)*(Vector3.FORWARD*25))
+	for _i in 24:
 		move_car(1.0/60,1,0,false)
+		await get_tree().physics_frame
 		d.tick(1.0/60)
-	assert(pos.z<64 and speed>20 and d.zone_hp[3]<100 and events.is_empty())
+	assert(car.position.z<64 and car.forward_speed()>18 and d.zone_hp[3]<100 and events.is_empty())
 	fresh(d)
-	pos=Vector3(148.85,0,74)
-	yaw=-.069
-	car.rotation.y=yaw
-	car.position=pos
-	speed=27
-	for i in 20:
+	health=100
+	car.teleport(Transform3D(Basis.IDENTITY,Vector3(0,0,12.5)),Vector3.FORWARD*30)
+	for _i in 20:
 		move_car(1.0/60,1,0,false)
+		await get_tree().physics_frame
 		d.tick(1.0/60)
-	assert(speed>22 and d.zone_hp[3]<100 and events.is_empty())
-	yaw=0
-	car.rotation.y=0
-	fresh(d)
-	pos=Vector3(0,0,9.8)
-	car.position=pos
-	speed=30
-	move_car(.016,1,0,false)
+		if events.size()>0:break
 	assert(events.size()==1 and events[0][0]==0 and d.engine_dead and is_equal_approx(health,100-events[0][5]))
-	speed=0
-	move_car(.1,1,0,false)
-	assert(speed==0)
+	var stop_z=car.position.z
+	for _i in 10:
+		move_car(1.0/60,1,0,false)
+		await get_tree().physics_frame
+	assert(absf(car.forward_speed())<1.5 or car.position.z>=stop_z-0.2)
 	fresh(d)
 	var prop=city.props.back()
 	pos=prop.node.position+Vector3.BACK*2.2
-	car.position=pos
-	speed=33
+	car.teleport(Transform3D(Basis.IDENTITY,pos),Vector3.FORWARD*33)
 	city.body.tick(.016)
 	assert(not prop.node.visible and d.visual_tier[0]==2)
 	print("PASS manual wall slide, lethal speed, exact occupant HP, no throttle, breakaway prop and lamp streaming/reset")

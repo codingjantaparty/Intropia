@@ -165,7 +165,7 @@ function broadcastJson(room, obj, skipId = 0) {
 function membersPayload(room) {
   const out = {};
   for (const [id, p] of room.peers) {
-    out[id] = { nick: p.nick, slot: p.slot, look: p.look, character: p.character, key: p.key };
+    out[id] = { nick: p.nick, slot: p.slot, look: p.look, character: p.character, hairstyle: p.hairstyle, key: p.key };
   }
   return out;
 }
@@ -251,7 +251,7 @@ function releaseAction(room, id, forced = false) {
       yaw = d.sample[14];
     }
   }
-  commitAction(room, id, {}, pos, yaw);
+  commitAction(room, id, {}, pos, a.from_yaw ?? yaw);
 }
 
 function unloadRiders(room, driverId) {
@@ -439,6 +439,21 @@ function handleSocialCmd(room, id, msg) {
   const cmd = String(msg.cmd || "");
   const index = Number(msg.index || 0);
   const target = Number(msg.target || 0);
+  // Match the Godot rest timeline, keeping the seat reserved until standing.
+  if (cmd === "lie" || cmd === "rise") {
+    const a = room.actions.get(id);
+    if (!a || a.end || !(a.kind === "seat" || (a.kind === "emote" && a.index === 5))) return;
+    const next = { ...a };
+    if (cmd === "lie") {
+      if (a.kind !== "emote" || a.lie) return;
+      next.lie = Math.max(now, a.start + 1250);
+    } else {
+      const roll = a.lie ? Math.max(0, Math.min(1100, now - a.lie)) : 0;
+      next.end = now + Math.max(1, Math.min(now - a.start, a.kind === "seat" ? 1400 : 1250 + roll));
+    }
+    commitAction(room, id, next, a.pos, a.yaw);
+    return;
+  }
   if (cmd === "stop") {
     if (room.actions.has(id)) releaseAction(room, id);
     return;
@@ -489,7 +504,7 @@ function handleSocialCmd(room, id, msg) {
     }
     const sp = [Number(msg.pos[0]) || 0, 0, Number(msg.pos[2]) || 0];
     const sy = Number(msg.yaw) || 0;
-    commitAction(room, id, { kind: "seat", index, start: now, end: 0, pos: sp, yaw: sy, exit: pos }, sp, sy);
+    commitAction(room, id, { kind: "seat", index, start: now, end: 0, pos: sp, yaw: sy, exit: pos, from_yaw: yaw }, sp, sy);
   } else if (cmd === "ride") {
     const d = room.peers.get(index);
     if (!d || index === id || !d.sample[11] || Math.abs(d.sample[15]) > BOARD_SPEED) return;
@@ -601,6 +616,10 @@ wss.on("connection", (ws, req) => {
       const look = msg.look;
       if (!validLook(look)) return sendJson(ws, { type: "denied", reason: "Invalid avatar selection." });
       const character = msg.character === 1 ? 1 : 0;
+      const hairstyle = character === 0 ? (msg.hairstyle ?? 0) : 0;
+      if (!Number.isInteger(hairstyle) || hairstyle < 0 || hairstyle >= 6) {
+        return sendJson(ws, { type: "denied", reason: "Invalid hairstyle." });
+      }
       const roomTitleCand = sanitizePrivacy(clean(msg.room || "Dublin", 26)) || "Dublin";
       const roomKeyCand = roomTitleCand.toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 24) || "dublin";
       if (!rooms.has(roomKeyCand) && rooms.size >= config.maxRooms) {
@@ -622,7 +641,7 @@ wss.on("connection", (ws, req) => {
       const id = globalPeerId++;
       const key = (++room.serial) * KEY_STRIDE + slot;
       const peer = {
-        ws, nick, slot, look, character, key,
+        ws, nick, slot, look, character, hairstyle, key,
         sample: initialSample(slot, key),
         ping: 0, lastChat: 0, lastCmd: 0, lastReport: 0, born: Date.now(),
       };

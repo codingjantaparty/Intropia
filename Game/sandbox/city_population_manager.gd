@@ -79,6 +79,7 @@ func withdraw():
 	for n in units:hide_actor(n)
 
 func deploy(level):
+	if not bus.simulate_npcs:return
 	for i in level:
 		if i<units.size() and (units[i].visible or (i==0 and patrol.occupied)):continue
 		var point=spot()
@@ -98,6 +99,7 @@ func deploy(level):
 		if i==0:patrol.dispatch(units[i])
 
 func test_car():
+	if not bus.simulate_npcs:return
 	for v in g.traffic:
 		if g.parked.has(v) or not v.has_node("Body"):continue
 		var t=bus.traffic[v]
@@ -107,6 +109,7 @@ func test_car():
 		return
 
 func tick(dt):
+	if not bus.simulate_npcs:return
 	wait-=dt
 	if wait>0:return
 	wait=c.spawnInterval

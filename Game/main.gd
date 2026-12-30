@@ -17,7 +17,7 @@ var chassis:Node3D
 var wheels=[]
 var wheel_roll=0.0
 var player:Node3D
-var traffic=[]
+var traffic=[] # Extra solo vehicles, parked unless driven by the player.
 var fleet=[]
 var parked={}
 var seated_player:Node3D
@@ -28,6 +28,13 @@ var orbit=0.0
 var pitch=0.095
 var zoom=1.0
 var speed=0.0
+const DOUBLE_TAP_SEC=0.32
+var reverse_gear=false
+var kinematic_handbrake_latched=false
+var space_tap_time=-10.0
+var space_ignore_hold=false
+var _prev_car_xform=Transform3D.IDENTITY
+var _paused_vels={}
 const Motion=preload("res://motion.gd")
 var motion=Motion.new()
 var ground=0.0
@@ -62,10 +69,12 @@ var water_depth=0.0
 var water_bob=0.0
 var ripple_timer=0.0
 var ripple_pool=[]
+const Rest=preload("res://rest.gd")
 const Gestures=preload("res://net/gestures.gd")
 const EMOTE_NAMES=["Wave","Namaste","Dance","Clap","Laugh","Sit"]
 const EMOTE_MS=[2550,2800,7100,3250,2600,0]
 var solo_action={}
+var rest_focus=0.0
 var solo_menu=false
 var solo_idle=Motion.new()
 
@@ -118,26 +127,10 @@ func _ready():
 		Avatar.apply(seated_player,look)
 	shadow=shade(self,0.49,0.33)
 	shade(car,1.22,2.25)
-	var vendor=Actors.human(self,0)
-	vendor.position=Vector3(-82.0,0,154.0)
-	vendor.rotation.y=0.0
-	for i in (0 if room else 6):
-		traffic.append(Actors.taxi(self))
-		shade(traffic.back(),1.16,2.38)
-	for kind in ([] if room else [0,1]):
-		var taxi=Actors.car(self)
-		Actors.driver(taxi,kind)
-		traffic.append(taxi)
-		shade(taxi,1.22,2.25)
-	for i in 12:
-		people.append(Actors.human(self,Actors.civilian_kind(i)))
-		shade(people.back(),.32,.22)
-	fleet=[car]+traffic
-	street_life(0)
+	setup_fleet()
 	cycle.setup(self)
-	hangouts.build(self)
 	add_child(combat)
-	combat.setup(self,vendor)
+	combat.setup(self)
 	add_child(city)
 	hud.game=self
 	add_child(hud)
@@ -184,7 +177,7 @@ func _ready():
 		if args.has("sprint"):studio.mode=2
 		if args.has("walk"):studio.mode=1
 		if args.has("jump"):studio.mode=3
-	if test:verify()
+	if test:verify.call_deferred()
 
 func shade(parent,w,d):
 	var blob=MeshInstance3D.new()
@@ -240,31 +233,42 @@ func tone(beep):
 	return clip
 
 func reset():
+	solo_action={}
+	solo_menu=false
+	rest_focus=0.0
 	combat.reset_player()
-	city.reset()
 	engine.stop()
 	shoes.stop()
 	driving=false
+	reverse_gear=false
+	kinematic_handbrake_latched=false
+	space_tap_time=-10.0
+	space_ignore_hold=false
+	_paused_vels.clear()
 	parked.clear()
-	for vehicle in traffic:
-		vehicle.get_node("Driver").show()
-		if vehicle.has_meta("init"):vehicle.remove_meta("init")
-		if vehicle.has_node("Body"):vehicle.get_node("Body").transform=Transform3D.IDENTITY
-	street_life(0)
+	reset_fleet()
 	select_vehicle(fleet[0])
 	seated_player.hide()
 	pos=Vector3(0,0,22.0)
-	car.position=Vector3(4.0,0,41.5)
-	car.rotation=Vector3(0,PI*0.5,0)
+	var car_pos=Vector3(4.0,0,41.5)
+	var car_yaw=PI*0.5
 	if room:
 		var spawn=room.State.initial(room.members[room.me])
 		pos=Vector3(spawn[2],0,spawn[4])
-		car.position=Vector3(spawn[12],0,spawn[13])
-		car.rotation=Vector3(0,spawn[14],0)
+		car_pos=Vector3(spawn[12],0,spawn[13])
+		car_yaw=spawn[14]
+	if car is RigidBody3D:
+		car.teleport(Transform3D(Basis(Vector3.UP,car_yaw),car_pos))
+		car.park()
+	else:
+		car.position=car_pos
+		car.rotation=Vector3(0,car_yaw,0)
+		chassis.transform=Transform3D.IDENTITY
+		for wheel in wheels:wheel.basis=Basis.IDENTITY
+	_prev_car_xform=car.transform
+	city.reset()
 	district.update_at(pos,true)
 	wheel_roll=0
-	chassis.transform=Transform3D.IDENTITY
-	for wheel in wheels:wheel.basis=Basis.IDENTITY
 	player.position=pos
 	player.visible=true
 	player.rotation=Vector3.ZERO
@@ -310,7 +314,22 @@ func set_quality(q):
 	cycle.apply_quality(q)
 
 func pause_game(flag):
+	if paused==flag:return
 	paused=flag
+	if flag:
+		_paused_vels.clear()
+		for vehicle in fleet:
+			if vehicle is RigidBody3D:
+				_paused_vels[vehicle]=[vehicle.linear_velocity,vehicle.angular_velocity]
+				vehicle.freeze=true
+	else:
+		for vehicle in fleet:
+			if vehicle is RigidBody3D and vehicle.is_visible_in_tree():
+				vehicle.freeze=false
+				if _paused_vels.has(vehicle):
+					vehicle.linear_velocity=_paused_vels[vehicle][0]
+					vehicle.angular_velocity=_paused_vels[vehicle][1]
+		_paused_vels.clear()
 	if flag and voice:voice.toggle(false)
 	if flag and social:
 		social.menu=false
@@ -361,8 +380,15 @@ func _input(e):
 	if studio:
 		studio.handle(e)
 		return
-	if not paused and not driving and not city.body.down and not solo_menu and not (social and social.busy()):combat.handle(e)
+	if not paused and not driving and not city.body.down and not solo_menu and not solo_action and not (social and social.busy()):combat.handle(e)
+	if e is InputEventKey and not e.pressed and (e.keycode==KEY_SPACE or e.physical_keycode==KEY_SPACE):
+		space_ignore_hold=false
 	if e is InputEventKey and e.pressed and not e.echo:
+		if not paused and Rest.active(solo_action) and e.keycode in [KEY_E,KEY_C,KEY_L,KEY_SPACE,KEY_Z,KEY_B,KEY_W,KEY_A,KEY_S,KEY_D]:
+			if e.keycode==KEY_L and solo_action.kind=="emote" and not solo_action.has("lie") and not solo_action.end:
+				if ground_clear(true):Rest.recline(solo_action,Time.get_ticks_msec())
+			else:Rest.rise(solo_action,Time.get_ticks_msec())
+			return
 		match e.keycode:
 			KEY_ESCAPE:pause_game(not paused)
 			KEY_Q:
@@ -377,7 +403,7 @@ func _input(e):
 			KEY_F2:set_quality((quality+1)%3)
 			KEY_F11:
 				get_window().mode=Window.MODE_FULLSCREEN if get_window().mode==Window.MODE_WINDOWED else Window.MODE_WINDOWED
-			KEY_R:
+			KEY_T:
 				if paused:return
 				stop_solo_emote()
 				if room:
@@ -385,6 +411,14 @@ func _input(e):
 					return
 				reset()
 				tell("Back at Spawn Plaza")
+			KEY_R:
+				if paused or not driving:return
+				var shift_speed=car.linear_velocity.length() if car is RigidBody3D else absf(speed)
+				if shift_speed>=1.5:
+					tell("Stop before shifting gear")
+				else:
+					reverse_gear=not reverse_gear
+					tell("Reverse gear (W to reverse)" if reverse_gear else "Drive gear")
 			KEY_E:
 				if solo_action:
 					stop_solo_emote()
@@ -393,9 +427,9 @@ func _input(e):
 				if not social and not paused and not driving and not city.body.down:
 					if solo_action.get("kind","")=="emote" and solo_action.get("index",-1)==2:stop_solo_emote()
 					else:start_solo_emote("emote",2)
-			KEY_C:
+			KEY_C,KEY_L:
 				if not social and not paused and not driving and not city.body.down:
-					if solo_action:stop_solo_emote()
+					if e.keycode==KEY_L:start_solo_emote("emote",5)
 					else:try_solo_sit()
 			KEY_B:
 				if not social and not paused and not driving and not city.body.down:
@@ -408,7 +442,17 @@ func _input(e):
 				if driving and not paused:horn.play()
 			KEY_SPACE:
 				if solo_action:stop_solo_emote()
-				if not driving and not paused and not city.body.down:motion.request_jump()
+				if driving and not paused:
+					var now=Time.get_ticks_usec()/1000000.0
+					if space_tap_time>=0.0 and now-space_tap_time<=DOUBLE_TAP_SEC:
+						var next_latched=not is_handbrake_latched()
+						set_handbrake_latched(next_latched)
+						space_ignore_hold=not next_latched
+						space_tap_time=-10.0
+						tell("Handbrake pulled" if next_latched else "Handbrake released")
+					else:
+						space_tap_time=now
+				elif not driving and not paused and not city.body.down:motion.request_jump()
 	if paused:return
 	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and solo_menu and not social:
 		var mx=hud.size.x*.5-208
@@ -458,11 +502,20 @@ func select_vehicle(vehicle):
 	spring=0
 	bounce=0
 
+func is_handbrake_latched():
+	if car and car is RigidBody3D:return car.handbrake_latched
+	return kinematic_handbrake_latched
+
+func set_handbrake_latched(value):
+	if car and car is RigidBody3D:car.handbrake_latched=value
+	else:kinematic_handbrake_latched=value
+
 func toggle_vehicle():
 	if combat.action!="":return
 	if driving:
 		for side in [-1,1]:
 			var p=pos+car.basis.x*(Actors.size_of(car).x+.74)*side
+			p.y=0.0
 			if clear_at(p,0.35) and free_walk(p):
 				pos=p
 				player.position=p
@@ -470,7 +523,13 @@ func toggle_vehicle():
 				player.pose(motion,0)
 				player.visible=true
 				seated_player.hide()
-				if chassis:chassis.transform=Transform3D.IDENTITY
+				reverse_gear=false
+				space_ignore_hold=false
+				space_tap_time=-10.0
+				if car is RigidBody3D:
+					car.park()
+				elif chassis:
+					chassis.transform=Transform3D.IDENTITY
 				engine.stop()
 				driving=false
 				city.body.leave(side)
@@ -491,7 +550,16 @@ func toggle_vehicle():
 		parked[car]=true
 		if car.has_node("Driver"):car.get_node("Driver").hide()
 		seated_player.show()
-		speed=0
+		reverse_gear=false
+		space_ignore_hold=false
+		space_tap_time=-10.0
+		if car is RigidBody3D:
+			car.controls(0.0,0.0,car.handbrake_latched,false)
+			speed=car.forward_speed()
+		else:
+			kinematic_handbrake_latched=false
+			speed=0
+		_prev_car_xform=car.transform
 		pos=car.position
 		yaw=car.rotation.y
 		driving=true
@@ -505,12 +573,10 @@ func toggle_vehicle():
 
 const SolidContact=preload("res://sandbox/solid_contact.gd")
 
-func clear_at(p,r):
-	return SolidContact.normal(p,r)==Vector3.ZERO
+func clear_at(p,r,use_height=false):
+	return SolidContact.normal(p,r,false,false,use_height)==Vector3.ZERO
 
 func free_walk(p):
-	if hangouts and hangouts.blocked(p):return false
-	if social and social.net.places.blocked(p):return false
 	for npc in combat.targets:
 		if not combat.world.hurtboxes.has(npc.get_instance_id()):continue
 		var offset=(p-npc.position).slide(Vector3.UP)
@@ -549,7 +615,20 @@ func vehicle_contact(vehicle,p,a,traffic_only=false,margin=0.0):
 			return {"other":r,"point":point-normal*size.x+Vector3.UP*.45,"normal":normal}
 	return {}
 
-func move_car(dt,gas,turn,brake):
+func move_car(dt,gas,turn,brake,service_brake=false):
+	if car is RigidBody3D:
+		car.controls(gas,turn,brake,service_brake)
+		pos=car.position
+		yaw=car.rotation.y
+		speed=car.forward_speed()
+		var p2=Vector2(pos.x,pos.z)
+		if IslandLayout.in_pool(p2) and absf(speed)>0.8:
+			ripple_timer-=dt
+			if ripple_timer<=0.0 and not test and DisplayServer.get_name()!="headless":
+				ripple_timer=0.22
+				spawn_water_ripple(Vector3(pos.x,0.12,pos.z),1.6)
+		update_water_ripples(dt)
+		return
 	var before=car.transform
 	var old=speed
 	var condition=city.damage[car]
@@ -665,10 +744,22 @@ func update_water_ripples(dt):
 			r.node.scale=Vector3(s,0.18,s)
 			r.mat.albedo_color.a=(1.0-t)*0.72
 
+func ground_clear(lying=false):
+	# Test the space the hands, heels and head will occupy.
+	var offsets=[Vector3.ZERO,Vector3(0,0,-.42),Vector3(0,0,-.81),Vector3(-.23,0,.38),Vector3(.23,0,.38)]
+	if lying:offsets.append_array([Vector3(.4,0,0),Vector3(.77,0,0),Vector3(-.43,0,-.32),Vector3(-.82,0,-.16),Vector3(-.67,0,-.6)])
+	for offset in offsets:
+		var p=pos+offset.rotated(Vector3.UP,player.rotation.y)
+		if IslandLayout.water_depth(Vector2(p.x,p.z))>.02 or not free_walk(p):
+			tell("Find open, dry ground to rest")
+			return false
+	return true
+
 func start_solo_emote(kind:String,index:int,seat_pos=null,seat_yaw=null):
 	if driving or motion.jump_time>=0 or combat.action!="" or city.body.down:
 		tell("Stand still on foot to emote")
 		return
+	if kind=="emote" and index==5 and not ground_clear():return
 	solo_menu=false
 	var now=Time.get_ticks_msec()
 	var dur=EMOTE_MS[index] if kind=="emote" and index>=0 and index<EMOTE_MS.size() else 0
@@ -676,19 +767,24 @@ func start_solo_emote(kind:String,index:int,seat_pos=null,seat_yaw=null):
 	var fy=seat_yaw if seat_yaw!=null else player.rotation.y
 	solo_action={"kind":kind,"index":index,"start":now,"end":now+dur if dur>0 else 0,"pos":p,"yaw":fy}
 
+	if Rest.active(solo_action):
+		combat.cancel()
+		motion=Motion.new()
+		solo_action.exit=Vector3(pos.x,ground,pos.z)
+		solo_action.from_yaw=player.rotation.y
+
 func try_solo_sit():
-	if hangouts:
-		var best=-1; var best_d=1.9
-		for i in hangouts.seats.size():
-			var d=pos.distance_to(hangouts.seats[i].pos)
-			if d<best_d:best_d=d; best=i
-		if best>=0:
-			var s=hangouts.seats[best]
-			start_solo_emote("seat",best,s.pos,s.yaw)
-			return
-	start_solo_emote("emote",5)
+	var idx=hangouts.nearest(pos)
+	if idx<0:
+		tell("Move closer to a seat   /   L   Sit on ground")
+		return
+	var seat=hangouts.seats[idx]
+	start_solo_emote("seat",idx,seat.pos,seat.yaw)
 
 func stop_solo_emote():
+	if Rest.active(solo_action):
+		pos=solo_action.exit-Vector3.UP*ground
+		player.transform=Transform3D(Basis(Vector3.UP,solo_action.from_yaw),solo_action.exit)
 	solo_action={}
 	solo_menu=false
 	if is_instance_valid(player):player.pose(solo_idle,0)
@@ -701,7 +797,8 @@ func update_solo_emote(dt):
 		return
 	player.transform=Transform3D(Basis(Vector3.UP,solo_action.yaw),solo_action.pos)
 	player.pose(solo_idle,dt)
-	Gestures.animate(player,solo_action,now)
+	Gestures.animate(player,solo_action,now,hangouts)
+	if solo_action.kind=="seat":pos=player.position-Vector3.UP*ground
 
 func move_person(dt,gas,turn,sprint):
 	var direction=Vector3(turn,0,-gas).normalized().rotated(Vector3.UP,yaw+orbit)
@@ -747,24 +844,48 @@ func move_person(dt,gas,turn,sprint):
 		sink=minf(water_depth*0.72,0.88)-water_bob
 	pos.y=motion.height-sink
 	ground=combat.floor_y(pos)
-	player.pose(motion,dt)
+	player.pose(motion,dt,not combat.equipped() and combat.action=="")
 	player.position=pos+Vector3.UP*ground
+
+func rest_view_clear(focus,ray):
+	for d in [.36,.78,1.2,1.62,2.04,2.46]:
+		if not clear_at(focus+ray*d,.14,true):return false
+	return true
 
 func camera_update(dt):
 	look_time-=dt
 	var in_car=driving or (social and social.riding())
 	if driving and look_time<0 and abs(speed)>1:orbit=lerp_angle(orbit,0,1-exp(-dt*4))
 	var focus=pos+Vector3.UP*(1.24 if in_car else 1.02+ground-pos.y*0.35)
+	var resting=Rest.active(social.net.actions.get(room.me,{}) if social else solo_action)
+	rest_focus=move_toward(rest_focus,1.0 if resting else 0.0,dt*2.8)
 	if not in_car:
-		var offset=Vector3.RIGHT.rotated(Vector3.UP,yaw+orbit)*0.58
-		if clear_at(focus+offset,0.21):focus+=offset
-		focus.y+=0.32
+		if rest_focus>0.:
+			var head_y=player.skel.get_bone_global_pose(player.bone_ids.Head).origin.y*player.skel_scale
+			focus=focus.lerp(player.position+Vector3.UP*maxf(.54,head_y*.83),rest_focus)
+		var offset=Vector3.RIGHT.rotated(Vector3.UP,yaw+orbit)*0.58*(1.-rest_focus)
+		if clear_at(focus+offset,0.21,true):focus+=offset
+		focus.y+=0.32*(1.-rest_focus)
 	var ray=Vector3(0,sin(pitch),cos(pitch)).rotated(Vector3.UP,yaw+orbit)
 	var length=(7.5 if in_car else (3.17 if combat.aiming else 5.05))*zoom
+	# Seated players cannot back away from a counter or booth. When the
+	# view is pinned, orbit to the closest clear angle at the same pitch.
+	if resting and not rest_view_clear(focus,ray):
+		for step in range(1,17):
+			var turned=false
+			for side in [-1,1]:
+				var angle=side*step*PI/16.
+				var candidate=ray.rotated(Vector3.UP,angle)
+				if rest_view_clear(focus,candidate):
+					orbit=wrapf(orbit+angle,-PI,PI)
+					ray=candidate
+					turned=true
+					break
+			if turned:break
 	var distance=0.36
 	var hit_at=-1.0
 	while distance<length:
-		if not clear_at(focus+ray*distance,0.14):
+		if not clear_at(focus+ray*distance,0.14,true):
 			hit_at=distance
 			break
 		distance+=0.42
@@ -772,7 +893,7 @@ func camera_update(dt):
 		var refine=maxf(0.36,hit_at-0.28)
 		distance=hit_at
 		while refine<hit_at:
-			if not clear_at(focus+ray*refine,0.14):
+			if not clear_at(focus+ray*refine,0.14,true):
 				distance=refine
 				break
 			refine+=0.14
@@ -782,38 +903,33 @@ func camera_update(dt):
 	cam.look_at(focus)
 	cam.fov=lerpf(cam.fov,65+absf(speed)*0.28,dt*4)
 
-func street_life(dt):
-	if dt>0:city.begin_traffic_scan()
+# Solo keeps the additional playable vehicles at the curbs of the two avenues.
+const PARKING_Z=[-210,-160,-120,-80,82,120,155,190]
+
+func setup_fleet():
+	if not room:
+		for i in PARKING_Z.size():
+			var vehicle=Actors.taxi(self) if i<6 else Actors.car(self)
+			traffic.append(vehicle)
+			shade(vehicle,1.16 if i<6 else 1.22,2.38 if i<6 else 2.25)
+	fleet=[car]+traffic
+
+func reset_fleet():
 	for i in traffic.size():
-		var r=traffic[i]
-		if parked.has(r):continue
+		var vehicle=traffic[i]
 		var side=1 if i%2 else -1
-		var is_car=i>=6
-		var x=side*4.25
-		if not r.has_meta("init"):
-			r.position=Vector3(x,0,[-210,-160,-120,-80,82,120,155,190][i])
-			r.rotation.y=PI if side>0 else 0
-			r.set_meta("init",true)
-		if dt<=0:continue
-		if not r.visible:continue
-		var brain=city.traffic[r]
-		if r.position.distance_squared_to(pos)>36*36 and brain.panic<=0 and brain.state=="CRUISE":
-			brain.sleep_time+=dt
-			if brain.sleep_time<.1:continue
-			brain.tick(brain.sleep_time)
-		else:brain.tick(dt+brain.sleep_time)
-		brain.sleep_time=0
-	if dt>0:
-		city.end_traffic_scan()
-		return
-	for i in people.size():
-		var npc=people[i]
-		var a=i*TAU/maxf(1,people.size())
-		var patrol=Vector3(cos(a)*20.0,0.0,sin(a)*20.0) if i<8 else Vector3((-12.0 if i%2 else 12.0),0.0,130.0+(i-8)*22.0)
-		if not clear_at(patrol,.3):patrol=Vector3(0,0,22)
-		npc.position=patrol
-		npc.rotation.y=atan2(-patrol.x,-patrol.z)
-		Actors.walk(npc,i*1.3,0.35)
+		var vpos=Vector3(side*6.9,0,PARKING_Z[i])
+		var vyaw=PI if side>0 else 0.0
+		if vehicle is RigidBody3D:
+			vehicle.teleport(Transform3D(Basis(Vector3.UP,vyaw),vpos))
+			vehicle.park()
+		else:
+			vehicle.position=vpos
+			vehicle.rotation=Vector3(0,vyaw,0)
+			vehicle.get_node("Body").transform=Transform3D.IDENTITY
+			for wheel in ["FrontLeft","FrontRight","RearLeft","RearRight"]:
+				vehicle.get_node(wheel).basis=Basis.IDENTITY
+		parked[vehicle]=true
 
 func _physics_process(dt):
 	if paused or test or studio:return
@@ -824,7 +940,6 @@ func _physics_process(dt):
 		city.respawn.tick(dt)
 		return
 	if reel:
-		street_life(dt)
 		if frames==272 or frames==369:motion.request_jump()
 		move_person(dt,1 if frames<346 else 0,0,frames>=243 and frames<339)
 		var center=Vector3(pos.x,1.04+pos.y*0.37,pos.z)
@@ -838,8 +953,6 @@ func _physics_process(dt):
 	elapsed+=dt
 	city.impacts.begin_frame(dt)
 	notice_time-=dt
-	street_life(dt)
-	if city.respawn.mode!="":return
 	var turn=int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A))
 	var gas=int(Input.is_key_pressed(KEY_W))-int(Input.is_key_pressed(KEY_S))
 	var typing=social and social.field.visible
@@ -848,10 +961,21 @@ func _physics_process(dt):
 		turn=0
 	if driving:
 		stop_solo_emote()
-		move_car(dt,gas,turn,not typing and Input.is_key_pressed(KEY_SPACE))
+		if car is RigidBody3D:
+			if _prev_car_xform.origin!=car.position:
+				city.impacts.sweep(car,_prev_car_xform,dt)
+			_prev_car_xform=car.transform
+		var accel=0 if typing else (-1 if reverse_gear else 1)*int(Input.is_key_pressed(KEY_W))
+		var service_brake=not typing and Input.is_key_pressed(KEY_S)
+		var space_down=not typing and (Input.is_physical_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_SPACE))
+		var handbrake_active=is_handbrake_latched() or (space_down and not space_ignore_hold)
+		move_car(dt,accel,turn,handbrake_active,service_brake)
 	elif social and social.busy():pass
 	elif solo_action:
-		if gas!=0 or turn!=0:
+		if city.body.down:stop_solo_emote()
+		elif Rest.active(solo_action):
+			update_solo_emote(dt)
+		elif gas!=0 or turn!=0:
 			stop_solo_emote()
 			move_person(dt,gas,turn,Input.is_key_pressed(KEY_SHIFT))
 		else:
@@ -872,7 +996,7 @@ func _process(_dt):
 		cycle.tick(not paused and studio==null and not test)
 	seated_player.visible=driving
 	shadow.visible=not driving
-	shadow.position=Vector3(pos.x,0.032+ground,pos.z)
+	shadow.position=Vector3(player.position.x,0.032+ground,player.position.z)
 	shadow.scale=Vector3(0.49,1,0.33)*(1.0-pos.y*0.32)
 	hud.queue_redraw()
 	frames+=1
@@ -894,55 +1018,74 @@ func _process(_dt):
 		get_viewport().get_texture().get_image().save_png(OS.get_executable_path().get_base_dir()+("/face.png" if studio and studio.portrait else ("/character.png" if studio else ("/driving.png" if driving else "/preview.png"))))
 		get_tree().quit()
 
+func verify_empty_streets():
+	var starts=[]
+	for vehicle in traffic:starts.append(vehicle.transform)
+	for hour in [8.0,18.0,23.0]:
+		cycle.hours=hour
+		city.heat.increase()
+		city.CrimeCommittedEvent.emit({"type":"EXPLOSION","point":pos})
+		for i in 5:
+			city.tick(1.0)
+			city.population.tick(1.0)
+		assert(find_children("*","Skeleton3D",true,false).size()==2) # Player and seated player
+		assert(people.is_empty() and combat.targets.is_empty() and combat.router.brains.is_empty())
+		assert(city.pedestrians.is_empty() and city.traffic.is_empty() and city.hijack.drivers.is_empty())
+		assert(city.population.units.is_empty() and not city.population.patrol.seat and city.heat.level==0)
+		for i in traffic.size():assert(traffic[i].transform==starts[i])
+	cycle.hours=cycle.START
+	print("PASS: no NPCs, traffic movement or police spawns across time changes and resets")
+
 func verify():
-	verify_vehicle_entry()
+	for _i in 4:await get_tree().physics_frame
+	await verify_vehicle_entry()
 	verify_cycle()
-	assert(car.name=="Kamraz" and wheels.size()==4 and traffic.size()==8)
+	assert(car.name=="Kamraz" and car is RigidBody3D and wheels.size()==4 and traffic.size()==8)
 	for compact in [car,traffic[6],traffic[7]]:
-		assert(compact.get_meta("compact") and compact.get_node("Body").mesh==car.get_node("Body").mesh)
-		for wheel in ["FrontLeft","FrontRight","RearLeft","RearRight"]:
+		assert(compact is RigidBody3D and compact.get_meta("compact") and compact.get_node("Body").mesh==car.get_node("Body").mesh)
+		assert(absf(compact.position.y)<0.03)
+		for wi in ["FrontLeft","FrontRight","RearLeft","RearRight"].size():
+			var wheel=["FrontLeft","FrontRight","RearLeft","RearRight"][wi]
 			var node=compact.get_node(wheel)
-			assert(absf(node.position.y-Actors.KAMRAZ_RADIUS)<.002)
+			assert(absf(compact.axles[wi].rest.origin.y-Actors.KAMRAZ_RADIUS)<.002)
 			assert((node.position.z<0)==wheel.begins_with("Front"))
 			assert((node.position.x<0)==wheel.ends_with("Left"))
 	for i in traffic.size():
 		var vehicle=traffic[i]
-		var driver=vehicle.get_node("Driver")
-		assert(driver.get_meta("kind")== (0 if i<6 else i-6))
-		assert(driver.get_meta("rig").get_bone_pose_rotation(1).x<-.6)
+		assert(vehicle is RigidBody3D and not vehicle.has_node("Driver") and parked.has(vehicle))
 		if i<6:
-			assert(vehicle.scene_file_path=="res://vehicles/taxi.glb")
+			assert(vehicle.get_meta("source_scene",vehicle.scene_file_path)=="res://vehicles/taxi.glb")
 			assert(vehicle.get_meta("taxi",false))
-			for wheel in ["FrontLeft","FrontRight","RearLeft","RearRight"]:
+			assert(absf(vehicle.position.y)<0.03)
+			for wi in ["FrontLeft","FrontRight","RearLeft","RearRight"].size():
+				var wheel=["FrontLeft","FrontRight","RearLeft","RearRight"][wi]
 				var node=vehicle.get_node(wheel)
-				assert(absf(node.position.y-Actors.TAXI_RADIUS)<.002)
+				assert(absf(vehicle.axles[wi].rest.origin.y-Actors.TAXI_RADIUS)<.002)
 				assert((node.position.z<0)==wheel.begins_with("Front"))
 				assert((node.position.x<0)==wheel.ends_with("Left"))
-	for i in people.size():
-		assert(people[i].get_meta("kind")==Actors.civilian_kind(i) and people[i].get_meta("rig").get_bone_count()==9)
-	var start=traffic[6].position
-	street_life(.1)
-	assert(traffic[6].position.z<start.z and traffic[7].position.z>190)
+	verify_empty_streets()
 	assert(not free_walk(traffic[6].position) and not car_clear(traffic[7].position,0))
-	var walker=people[0]
-	Actors.walk(walker,PI/2,.32)
-	assert(walker.get_meta("rig").get_bone_pose_rotation(1).x<-.1)
-	print("PASS: four pedestrian rigs, six taxi drivers and both car drivers")
 	move_car(1.0/60,1,1,false)
+	for _i in 12:await get_tree().physics_frame
 	assert(wheels[0].basis!=wheels[2].basis and wheels[2].basis!=Basis.IDENTITY)
 	reset()
-	print("PASS: Kamraz, front steering, wheel rotation, six taxi instances, two traffic cars")
+	await get_tree().physics_frame
+	print("PASS: Kamraz, front steering, wheel rotation, six empty taxis, two parked cars")
 	verify_combat()
 	verify_movement()
-	street_life(0)
 	reset()
+	await get_tree().physics_frame
 	pos=car.position+car.basis.x*-2.2
 	toggle_vehicle()
 	assert(driving)
-	for i in 65:move_car(1.0/60,1,0,false)
+	for _i in 140:
+		move_car(1.0/60,1,0,false)
+		await get_tree().physics_frame
 	assert(speed>8)
 	assert(driving)
-	for i in 45:move_car(1.0/60,0,0,true)
+	for _i in 90:
+		move_car(1.0/60,0,0,false,true)
+		await get_tree().physics_frame
 	toggle_vehicle()
 	assert(not driving)
 	reset()
@@ -953,9 +1096,10 @@ func verify():
 	for i in 260:move_person(1.0/60,1,0,true)
 	assert(pos.y==0 and pos.z<145)
 	reset()
+	await get_tree().physics_frame
 	pos=car.position+car.basis.x*-2.2
 	toggle_vehicle()
-	assert(driving and pos==car.position)
+	assert(driving and pos.distance_to(car.position)<0.05)
 	assert(not car_clear(Vector3(0,0,0),0))
 	toggle_studio()
 	studio.face_view(true)
@@ -1035,7 +1179,6 @@ func combat_frames(n):
 	for i in n:
 		var dt=1.0/60
 		elapsed+=dt
-		street_life(dt)
 		if combat.melee.freeze<=0:move_person(dt,0,0,false)
 		camera_update(dt)
 		combat.tick(dt)
@@ -1061,13 +1204,9 @@ func verify_combat():
 		var box=local*grip.mesh.get_aabb()
 		assert(box.has_point(Vector3.DOWN*c.Bat.GRIP))
 		print("PASS: bundled blade, textured handle, hand alignment")
-	var npc=c.partner
-	var state=c.brain(npc)
-	state.home.origin=Vector3(0.58,0,17.6)
-	state.reset()
 	assert(c.slots.size()==6 and c.selected==-1 and c.slots.count("")==5)
 	combat_frames(1)
-	assert(c.aim_actor==npc)
+	assert(c.aim_actor==null)
 	c.choose(0)
 	c.aiming=true
 	combat_frames(1)
@@ -1076,17 +1215,12 @@ func verify_combat():
 	c.begin("jab")
 	combat_frames(36)
 	assert(c.hits==0)
-	for trial in [["jab",0.79],["swing",1.38],["throw",5.9]]:
-		reset()
-		state.home.origin=Vector3(0,0,22.0-trial[1])
-		state.reset()
-		if trial[0]=="swing":c.choose(0)
-		combat_frames(3)
-		var initial=c.hits
-		c.begin(trial[0])
-		combat_frames(60)
-		print(trial[0]," hits: ",c.hits-initial)
-		assert(c.hits==initial+1)
+	c.choose(0)
+	c.begin("swing")
+	combat_frames(60)
+	assert(c.hits==0)
+	c.begin("throw")
+	combat_frames(60)
 	combat_frames(240)
 	assert(not c.airborne and not c.carrying() and c.selected==-1)
 	pos=Vector3(c.bat.position.x,0,c.bat.position.z)
@@ -1095,12 +1229,10 @@ func verify_combat():
 	key.pressed=true
 	c.handle(key)
 	assert(c.equipped())
-	# A car between the release and the target must intercept the bat.
+	# A car in the throw path must intercept the bat.
 	reset()
 	car.position=Vector3(0.0,0,18.9)
 	car.rotation=Vector3.ZERO
-	state.home.origin=Vector3(0.0,0,15.0)
-	state.reset()
 	combat_frames(3)
 	var old_hits=c.hits
 	c.begin("throw")
@@ -1120,8 +1252,6 @@ func verify_combat():
 	c.choose(3)
 	assert(not c.equipped() and c.carrying())
 	reset()
-	state.home.origin=Vector3(0.58,0,17.6)
-	state.reset()
 	print("PASS: empty slots, miss, fist, swing, aim preview, throw, car interception, drop, pickup, fists fallback")
 
 
@@ -1159,19 +1289,22 @@ func verify_vehicle_entry():
 	for vehicle in fleet:
 		if not vehicle.visible:continue
 		pos=vehicle.position+vehicle.basis.x*(Actors.size_of(vehicle).x+.55)
+		pos.y=0.0
 		player.position=pos
 		_input(key)
 		assert(driving and car==vehicle and seated_player.visible and not player.visible)
-		if vehicle!=fleet[0]:assert(not vehicle.get_node("Driver").visible)
-		var start=pos
-		move_car(.05,1,0,false)
-		assert(pos.distance_to(start)>.001)
+		assert(not vehicle.has_node("Driver") and city.hijack.drivers.is_empty())
+		var start=vehicle.position
+		for _i in 10:
+			move_car(1.0/60,1,0,false)
+			await get_tree().physics_frame
+		assert(vehicle.position.distance_to(start)>.05)
 		_input(key)
 		assert(not driving and not seated_player.visible and player.visible)
 		var stop=vehicle.position
-		street_life(.1)
+		city.tick(.1)
 		assert(vehicle.position==stop)
 	reset()
-	assert(parked.is_empty() and car==fleet[0])
-	for vehicle in traffic:assert(vehicle.get_node("Driver").visible)
-	print("PASS: E enters, drives, exits and parks all nine vehicles and reset restores traffic")
+	await get_tree().physics_frame
+	assert(parked.size()==traffic.size() and car==fleet[0])
+	print("PASS: E enters, drives, exits and parks all nine vehicles and reset restores parking")

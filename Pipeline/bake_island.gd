@@ -35,8 +35,63 @@ static func box_sd(p:Vector2,c:Vector2,half:Vector2)->float:
 static func pad_w(p:Vector2,c:Vector2,half:Vector2,feather:float)->float:
 	return clampf(-box_sd(p,c,half)/feather,0.0,1.0)
 
+static func smin(a:float,b:float,k:float)->float:
+	var h=clampf(0.5+0.5*(b-a)/k,0.0,1.0)
+	return lerpf(b,a,h)-k*h*(1.0-h)
+
+static func seg_sdf(p:Vector2,a:Vector2,b:Vector2,hw:float)->float:
+	var ab=b-a
+	var t=clampf((p-a).dot(ab)/ab.length_squared(),0.0,1.0)
+	return p.distance_to(a+ab*t)-hw
+
+static func ang_dist(a:float,b:float)->float:
+	return absf(fposmod(a-b+PI,TAU)-PI)
+
+static func seg_marking_alpha(p:Vector2,a:Vector2,b:Vector2,hw:float,z0:Vector2,z1:Vector2,dash_lo:float,dash_hi:float,d_other:float)->float:
+	var ab=b-a
+	var length=ab.length()
+	var dir=ab/length
+	var rel=p-a
+	var along=rel.dot(dir)
+	if along<-0.5 or along>length+0.5:return 0.0
+	var across=absf(rel.dot(Vector2(-dir.y,dir.x)))
+	if across>hw:return 0.0
+	var aa=0.18
+	var m=0.0
+	var span_mask=1.0-smoothstep(hw-1.18-aa,hw-1.18+aa,across)
+	if span_mask>0.001:
+		var in_z0=smoothstep(z0.x-aa,z0.x+aa,along)*(1.0-smoothstep(z0.y-aa,z0.y+aa,along))
+		var in_z1=smoothstep(z1.x-aa,z1.x+aa,along)*(1.0-smoothstep(z1.y-aa,z1.y+aa,along))
+		var in_z=maxf(in_z0,in_z1)
+		if in_z>0.001:
+			var cell=absf(fposmod(across/1.24+0.5,1.0)-0.5)*1.24
+			var stripe=1.0-smoothstep(0.31-aa,0.31+aa,cell)
+			m=maxf(m,in_z*span_mask*stripe)
+	if d_other>2.2:
+		var line_c=1.0-smoothstep(0.24-aa,0.24+aa,across)
+		var range_m=smoothstep(dash_lo-aa,dash_lo+aa,along)*(1.0-smoothstep(dash_hi-aa,dash_hi+aa,along))
+		if line_c*range_m>0.001:
+			var dcell=absf(fposmod((along-dash_lo)/8.2+0.5,1.0)-0.5)*8.2
+			var dash=1.0-smoothstep(2.05-aa,2.05+aa,dcell)
+			m=maxf(m,line_c*range_m*dash)
+	return m
+
+const ROAD_MARKS=[
+	[Vector2(18,22),Vector2(221,225),25.0,218.0],
+	[Vector2(7,11),Vector2(205,209),14.0,202.0],
+	[Vector2(9,13),Vector2(224,228),16.0,221.0],
+	[Vector2(9,13),Vector2(224,228),16.0,221.0],
+	[Vector2(8,12),Vector2(92,96),15.0,89.0],
+	[Vector2(14,18),Vector2(135,139),21.0,132.0],
+	[Vector2(8,12),Vector2(92,96),15.0,89.0],
+	[Vector2(14,18),Vector2(135,139),21.0,132.0],
+	[Vector2(14,18),Vector2(134,138),21.0,131.0],
+	[Vector2(24,28),Vector2(144,148),31.0,141.0],
+]
+
 func _init():
 	var img=Image.create(SIZE,SIZE,false,Image.FORMAT_RGBA8)
+	var rad_src=Image.create(SIZE,SIZE,false,Image.FORMAT_RGBA8)
 	var c_grass_a=Color("6cb04f")
 	var c_grass_b=Color("57933f")
 	var c_grass_c=Color("7cbe5b")
@@ -79,6 +134,7 @@ func _init():
 			var sd=L.island_sdf(p)
 			if sd>1.8:
 				img.set_pixel(px,py,Color(0.0,0.0,0.0,0.0))
+				rad_src.set_pixel(px,py,Color(0.0,0.0,0.0,0.0))
 				continue
 
 			# --- 1. Base meadow with a feathered park boundary (no straight seams).
@@ -181,62 +237,57 @@ func _init():
 			if absf(bp.x)<9.5 and absf(bp.y)<3.8:
 				col=c_deck_wood if int(floor(bp.x*1.2))%2==0 else c_deck_dark
 
-			# --- 6. Roads, curbs, lane markings, zebra crossings.
-			var on_road=false
-			var road_d=999.0
-			var road_hw=8.0
-			var road_t=0.0
-			var road_len=1.0
+			# --- 6. Roads, curbs, lane markings, zebra crossings (union SDF, matching ground.gdshader).
+			# ground.png keeps clean asphalt/curb/sidewalk with no baked white lines so
+			# ground.gdshader renders infinitely sharp lines without ghost fringes;
+			# radar_src adds anti-aliased lines for the 512x512 minimap.
 			var pr=p.length()
-			if pr>=L.RING_IN and pr<=L.RING_OUT:
-				on_road=true
-				col=c_road
-				var edge_r=minf(pr-L.RING_IN,L.RING_OUT-pr)
-				if edge_r<0.65:col=c_shoulder
-				elif edge_r>0.65 and edge_r<0.95:col=c_line
-				elif absf(pr-(L.RING_IN+L.RING_OUT)*0.5)<0.28 and int(floor(atan2(p.y,p.x)*20.0))%2==0:
-					col=c_line
-				# Zebra crossings where the four avenues meet the ring road.
-				var ang=atan2(p.y,p.x)
-				for k in 4:
-					var da=wrapf(ang-k*PI*0.5,-PI,PI)
-					if absf(da)<0.105 and int(floor((pr-L.RING_IN)/1.15))%2==0:
-						col=c_line
-			elif pr>L.RING_OUT and pr<=L.RING_OUT+3.6:
-				col=c_curb if pr<L.RING_OUT+0.48 else slabs(c_walk,x,z,1.6,0.055)
-
-			for r in L.ROADS:
-				var a:Vector2=r[0]
-				var b:Vector2=r[1]
-				var hw:float=r[2]
-				var ab=b-a
-				var l2=ab.length_squared()
-				var t=clampf((p-a).dot(ab)/l2,0.0,1.0)
-				var d=p.distance_to(a+ab*t)
-				if d<=hw+3.4 and not on_road and d>hw:
-					col=c_curb if d<hw+0.46 else slabs(c_walk,x,z,1.6,0.055)
-				if d<=hw:
-					on_road=true
-					if d<road_d:
-						road_d=d
-						road_hw=hw
-						road_t=t
-						road_len=sqrt(l2)
-			if on_road and not (pr>=L.RING_IN and pr<=L.RING_OUT):
-				col=c_road
-				var along=road_t*road_len
-				var edge_d=road_hw-road_d
-				if edge_d<0.52:
-					col=c_shoulder
-				elif edge_d>0.52 and edge_d<0.82 and along>7.5 and along<road_len-7.5:
-					col=c_line
-				elif absf(road_d-road_hw*0.48)<1.1:
-					col=c_road.darkened(0.08)
-				if road_d<0.28 and int(floor(along/4.6))%2==0 and along>9.0 and along<road_len-9.0:
-					col=c_line
-				if (along>2.2 and along<6.8) or (along>road_len-6.8 and along<road_len-2.2):
-					if int(floor(road_d*0.95))%2==0 and road_d<road_hw-1.15:
-						col=c_line
+			var r_mid=(L.RING_IN+L.RING_OUT)*0.5
+			var r_hw=(L.RING_OUT-L.RING_IN)*0.5
+			var d_ring=absf(pr-r_mid)-r_hw
+			var d_segs=999.0
+			var seg_ds=PackedFloat32Array()
+			seg_ds.resize(L.ROADS.size())
+			for ri in L.ROADS.size():
+				var r=L.ROADS[ri]
+				var dr=seg_sdf(p,r[0],r[1],r[2])
+				seg_ds[ri]=dr
+				if dr<d_segs:d_segs=dr
+			var d_union=smin(d_ring,d_segs,1.5)
+			var on_road=d_union<0.0
+			var paint_alpha=0.0
+			if d_union<3.4:
+				var sw_c=c_curb if d_union<0.46 else slabs(c_walk,x,z,1.6,0.055)
+				var rd_c=c_shoulder if d_union>-0.56 else c_road
+				var aa_u=0.30
+				var road_m=1.0-smoothstep(-aa_u,aa_u,d_union)
+				col=sw_c.lerp(rd_c,road_m)
+				if d_union<0.0:
+					paint_alpha=smoothstep(-0.86-aa_u,-0.86+aa_u,d_union)*(1.0-smoothstep(-0.56-aa_u,-0.56+aa_u,d_union))
+					if d_ring<0.0:
+						var ring_c=1.0-smoothstep(0.16-aa_u,0.16+aa_u,absf(pr-r_mid))
+						if ring_c>0.001:
+							var ang=atan2(p.y,p.x)
+							var mouth=false
+							for ma in [-1.5707963,1.5707963,-3.0509349,-0.0906577,2.3561945,0.7853982]:
+								if ang_dist(ang,ma)<0.255:
+									mouth=true
+									break
+							if not mouth:
+								var seg_ang=TAU/32.0
+								var u=(ang+PI)/seg_ang
+								var arc_d=absf(fposmod(u,1.0)-0.5)*seg_ang*r_mid
+								var dash=1.0-smoothstep(2.05-aa_u,2.05+aa_u,arc_d)
+								paint_alpha=maxf(paint_alpha,ring_c*dash)
+					if d_segs<0.0:
+						for ri in L.ROADS.size():
+							if seg_ds[ri]>=0.0:continue
+							var o=d_ring
+							for rj in L.ROADS.size():
+								if rj!=ri and seg_ds[rj]<o:o=seg_ds[rj]
+							var r=L.ROADS[ri]
+							var rm=ROAD_MARKS[ri]
+							paint_alpha=maxf(paint_alpha,seg_marking_alpha(p,r[0],r[1],r[2],rm[0],rm[1],rm[2],rm[3],o))
 
 			# --- 7. Spawn plaza rings and radial joints.
 			if not on_road and pr<=L.PLAZA_R+2.0:
@@ -282,10 +333,13 @@ func _init():
 					col=col.lerp(rockc.lerp(c_grass_b,0.75)*(1.0-sand_w)+c_grass_b*sand_w,0.55)
 
 			img.set_pixel(px,py,Color(col.r,col.g,col.b,1.0))
+			var rcol=col.lerp(c_line,paint_alpha) if shore>=14.0 else col
+			rad_src.set_pixel(px,py,Color(rcol.r,rcol.g,rcol.b,1.0))
 
 	img.save_png("res://island/ground.png")
-	var rad=img.duplicate()
-	rad.resize(512,512,Image.INTERPOLATE_BILINEAR)
-	rad.save_png("res://island/radar.png")
+	# Exact 2-step 4x4 box downsample so thin vertical/horizontal road lines never drop out.
+	rad_src.resize(1024,1024,Image.INTERPOLATE_BILINEAR)
+	rad_src.resize(512,512,Image.INTERPOLATE_BILINEAR)
+	rad_src.save_png("res://island/radar.png")
 	print("BAKED island/ground.png (2048x2048) and island/radar.png (512x512)")
 	quit()

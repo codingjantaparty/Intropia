@@ -4,6 +4,7 @@ extends Node
 signal changed(id,action,point,facing)
 signal message(id,line)
 signal hint(line)
+const Rest=preload("res://rest.gd")
 const Contact=preload("res://sandbox/solid_contact.gd")
 const EMOTES=["Wave","Namaste","Dance","Clap","Laugh","Sit"]
 const DURATIONS=[2550,2800,7100,3250,2600,0]
@@ -59,11 +60,18 @@ func send(cmd:String,index:int=0,target:int=0):
 	if not room.running:return
 	if room.online:
 		var msg={"type":"social","cmd":cmd,"index":index,"target":target}
-		if cmd=="seat" and index>=0 and index<places.seats.size():
+		if cmd=="seat" and places.get_seat(index):
 			var s=places.seats[index]
 			msg["pos"]=[s.pos.x,s.pos.y,s.pos.z]
 			msg["yaw"]=s.yaw
 		room.ws_send_json(msg)
+		if cmd=="rise":
+			# Older servers only understand stop. Do not strand a seated
+			# player if the server never acknowledges the stand-up phase.
+			var revision=revisions.get(room.me,0)
+			await get_tree().create_timer(1.).timeout
+			if room.online and revisions.get(room.me,0)==revision and Rest.active(actions.get(room.me,{})):
+				send("stop")
 		return
 	if room.hosting:handle(1,cmd,index,target)
 	else:request.rpc_id(1,cmd,index,room.members[room.me].key,target)
@@ -125,6 +133,16 @@ func handle(id,cmd,index,target=0):
 	if cmd in ["yes","no"]:
 		respond(id,index,cmd=="yes")
 		return
+	if cmd in ["lie","rise"]:
+		var current=actions.get(id,{})
+		if not Rest.active(current) or current.end:return
+		var next=current.duplicate()
+		if cmd=="lie":
+			if current.kind!="emote" or current.has("lie"):return
+			Rest.recline(next,now())
+		else:Rest.rise(next,now())
+		commit(id,next,next.pos,next.yaw)
+		return
 	if now()-last_command.get(id,-1000)<85 and cmd!="stop":return
 	last_command[id]=now()
 	if cmd=="stop":
@@ -142,11 +160,12 @@ func handle(id,cmd,index,target=0):
 			if index<0 or index>=EMOTES.size():return
 			if DURATIONS[index]:a.end=a.start+DURATIONS[index]
 		"seat":
-			if index<0 or index>=places.seats.size():return
-			var seat=places.seats[index]
+			var seat=places.get_seat(index)
+			if not seat:return
 			if p.distance_to(seat.pos)>2.15:return notify(id,"Move closer to the seat")
 			if taken(cmd,index):return notify(id,"That seat is taken")
 			a.exit=p
+			a.from_yaw=f[5]
 			a.pos=seat.pos
 			a.yaw=seat.yaw
 		"ride":
@@ -209,7 +228,7 @@ func safe_exit(id,a):
 		for side in [sign_x,-sign_x]:
 			for z in [row,-1.32,1.72,0.]:
 				var p=car(v)+Vector3(side*distance,0,z).rotated(Vector3.UP,v[14])
-				if Contact.normal(p,.36)!=Vector3.ZERO or places.blocked(p):continue
+				if Contact.normal(p,.36)!=Vector3.ZERO:continue
 				var free=true
 				for peer in room.samples:
 					var other=room.samples[peer]
@@ -231,7 +250,7 @@ func release(id,forced=false):
 		if not forced and absf(v[15])>BOARD_SPEED:return notify(id,"Wait for the car to stop")
 		p=safe_exit(id,a)
 		a.yaw=v[14]
-	commit(id,{},p,a.yaw)
+	commit(id,{},p,a.get("from_yaw",a.yaw))
 
 func unload(driver):
 	for id in actions.keys():
@@ -285,7 +304,7 @@ func cancel(id,reason):
 		if reason:notify(peer,reason)
 
 func clear_space(p,id,target):
-	if Contact.normal(p,.34)!=Vector3.ZERO or places.blocked(p):return false
+	if Contact.normal(p,.34)!=Vector3.ZERO:return false
 	for peer in room.samples:
 		var f=room.samples[peer]
 		var local=(p-car(f)).rotated(Vector3.UP,-f[14])

@@ -14,8 +14,12 @@ var walk_credit=4.0
 var wheels=6.0
 var last_packet=-100
 
-static func valid_look(look):
-	return look.x>=0 and look.x<4 and look.y>=0 and look.y<3 and look.z>=0 and look.z<5
+static func valid_look(look,character=0):
+	if character not in [0,1]:return false
+	var avatar=preload("res://net/avatar.gd")
+	for i in 3:
+		if look[i]<0 or look[i]>=avatar.options(character,i).size():return false
+	return true
 
 static func initial(person):
 	var slot=int(person.slot)
@@ -31,11 +35,13 @@ static func initial(person):
 static func capture(g,key,seq):
 	var body=g.fleet[0]
 	var at=body.position if g.driving else g.player.position
+	var py=0.0 if g.driving else at.y
 	var m=g.motion
-	var steer=g.wheels[0].rotation.y if g.wheels.size() else 0
-	return PackedFloat32Array([key,seq,at.x,at.y,at.z,wrapf(body.rotation.y if g.driving else g.player.rotation.y,-PI,PI),
+	var steer=body.steer_angle if body is RigidBody3D else (g.wheels[0].rotation.y if g.wheels.size() else 0.0)
+	var spd=body.forward_speed() if (g.driving and body is RigidBody3D) else (g.speed if g.driving else (body.linear_velocity.length() if body is RigidBody3D else g.city.damage[body].coast.length()))
+	return PackedFloat32Array([key,seq,at.x,py,at.z,wrapf(body.rotation.y if g.driving else g.player.rotation.y,-PI,PI),
 		m.pace,m.phase,m.jump_time,m.lead,m.launch_speed,int(g.driving),body.position.x,body.position.z,
-		body.rotation.y,g.speed if g.driving else g.city.damage[body].coast.length(),steer])
+		body.rotation.y,spd,steer])
 
 func _init(spawn):
 	last=spawn
@@ -58,7 +64,7 @@ func validate(f:PackedFloat32Array,host_anchored=false):
 	if maxf(absf(f[2]),absf(f[4]))>LIMIT or maxf(absf(f[12]),absf(f[13]))>LIMIT:return INVALID
 	if f[3]<-.3 or f[3]>5 or absf(f[5])>3.15 or absf(f[14])>3.15 or absf(f[16])>3.15:return INVALID
 	if f[6]<0 or f[6]>8 or f[7]<0 or f[7]>1 or f[8]<-1 or f[8]>1.04:return INVALID
-	if absf(f[9])!=1 or f[10]<0 or f[10]>8 or f[11] not in [0.0,1.0] or absf(f[15])>34:return INVALID
+	if absf(f[9])!=1 or f[10]<0 or f[10]>8 or f[11] not in [0.0,1.0] or absf(f[15])>50:return INVALID
 	var dt=minf(1.0,(now-measured)*.001)
 	var car=Vector2(f[12],f[13])
 	var foot=Vector2(f[2],f[4])
@@ -69,7 +75,7 @@ func validate(f:PackedFloat32Array,host_anchored=false):
 	if mounting and walk>4.5+dt*35:return INVALID
 	# Budgets accumulate during packet loss and drain with actual distance.
 	# A repeated per-packet margin would allow very fast movement at high rates.
-	var car_budget=minf(38,wheels+dt*36)
+	var car_budget=minf(54,wheels+dt*52)
 	var foot_budget=minf(11,walk_credit+dt*8)
 	if car_travel>car_budget:return INVALID
 	if not f[11] and not mounting and walk>foot_budget:return INVALID

@@ -2,10 +2,12 @@ extends Node3D
 # Max (Cool Man by ardhanaputra) and Emily (Biker Female by RustyGREINDER), CC BY 4.0.
 # Both drive the exact same proxy joint hierarchy so movement, combat, seating,
 # gestures, and multiplayer replication share one unchanged backend contract.
-const NAMES=["Max","Emily"]
+const NAMES=["Male","Female"]
+const Styles=preload("res://characters/male/hairstyles/styles.gd")
+var hair:MeshInstance3D
 const MODELS=[
-	preload("res://characters/max.glb"),
-	preload("res://characters/emily.glb"),
+	preload("res://characters/male/max.glb"),
+	preload("res://characters/female/emily.glb"),
 ]
 
 var character=0
@@ -23,6 +25,13 @@ var bat_arm:MeshInstance3D
 var bat_hand:MeshInstance3D
 var breath=0.0
 var pelvis:Node3D
+var root_rest:Vector3
+var hip_rest:Array[Vector3]=[]
+var leg_lengths:Array[Vector2]=[]
+var arm_lengths:Array[Vector2]=[]
+var wrists=[Basis.IDENTITY,Basis.IDENTITY]
+var hand_curl=0.0
+var curl_joints=[]
 
 var visual:Node3D
 var skel:Skeleton3D
@@ -60,9 +69,9 @@ func _init(char_id=0):
 	torso=joint(self,Vector3(0,0.99,0))
 	head=joint(torso,Vector3(0,0.53,-0.016))
 	for s in [-1,1]:
-		var hip=joint(self,Vector3(0.091*s,0.888,0))
-		var knee=joint(hip,Vector3(0.015*s,-0.41,-0.009))
-		var ankle=joint(knee,Vector3(0.016*s,-0.386,0.011))
+		var hip=joint(self,Vector3.ZERO)
+		var knee=joint(hip,Vector3.ZERO)
+		var ankle=joint(knee,Vector3.ZERO)
 		hips.append(hip)
 		knees.append(knee)
 		ankles.append(ankle)
@@ -125,6 +134,9 @@ func mount_visual():
 			for s in mesh.mesh.get_surface_count():
 				var mat=mesh.mesh.surface_get_material(s)
 				if mat is StandardMaterial3D:
+					if character==0 and mat.resource_name.begins_with("Wolf3D_Hair"):
+						mesh.hide()
+						continue
 					base_materials.append([mesh,s,mat,mat.albedo_color])
 	var map=[
 		["Hips",""],["Spine","Hips"],["Spine1","Spine"],["Spine2","Spine1"],
@@ -141,6 +153,9 @@ func mount_visual():
 			bone_parent[pair[0]]=pair[1]
 			rest_local_pos[pair[0]]=skel.get_bone_rest(idx).origin
 			rest_hero_basis[pair[0]]=skel_to_hero_basis*skel.get_bone_global_rest(idx).basis.orthonormalized()
+	if character==0 and bone_ids.has("Head"):
+		hair=Styles.attach(skel,bone_ids.Head)
+		Styles.select(hair,0)
 	# Align each limb's actual rest direction (A-pose or T-pose) onto proxy rest Vector3.DOWN.
 	var limb_pairs=[
 		["LeftArm","LeftForeArm"],
@@ -179,6 +194,48 @@ func mount_visual():
 			var intermediate=skel_to_hero_basis*skel.get_bone_global_rest(direct_p).basis.orthonormalized()
 			bone_inter_rel[key]=rest_hero_basis[pkey].inverse()*intermediate
 
+	measure_rig()
+
+func landmark(key):
+	return skel_to_hero_basis*skel.get_bone_global_rest(bone_ids[key]).origin*skel_scale
+
+func measure_rig():
+	root_rest=landmark("Hips")
+	for i in 2:
+		var prefix=["Left","Right"][i]
+		var hip=landmark(prefix+"UpLeg")
+		var knee=landmark(prefix+"Leg")
+		var ankle=landmark(prefix+"Foot")
+		hip_rest.append(hip)
+		var segments=Vector2(hip.distance_to(knee),knee.distance_to(ankle))
+		leg_lengths.append(segments)
+		var elbow=landmark(prefix+"ForeArm")
+		arm_lengths.append(Vector2(landmark(prefix+"Arm").distance_to(elbow),elbow.distance_to(landmark(prefix+"Hand"))))
+		# align_quat straightens the skinned limbs onto the proxy's -Y axis.
+		knees[i].position=Vector3.DOWN*segments.x
+		ankles[i].position=Vector3.DOWN*segments.y
+	# These rigs have finger bones instead of MCV's forearm blend shapes.
+	for id in skel.get_bone_count():
+		var name_key=skel.get_bone_name(id).trim_prefix("mixamorig_").trim_prefix("mixamorig:").get_slice("_",0)
+		if not ("Hand" in name_key and name_key.right(1) in ["1","2","3"]):continue
+		var left=name_key.begins_with("Left")
+		var align=align_quat["LeftHand" if left else "RightHand"]
+		var world=align*skel_to_hero_basis*skel.get_bone_global_rest(id).basis.orthonormalized()
+		var axis=Vector3.BACK if left else Vector3.FORWARD
+		var flex=[1.0,1.22,0.86][int(name_key.right(1))-1]
+		if "Thumb" in name_key:
+			axis=Vector3.LEFT
+			flex=0.29
+		elif character==0:flex*=0.82
+		curl_joints.append([id,skel.get_bone_rest(id).basis.get_rotation_quaternion(),world.inverse()*axis,flex])
+
+func set_running_grip(curl):
+	if is_equal_approx(hand_curl,curl):return
+	hand_curl=curl
+	for joint_data in curl_joints:
+		var rotation=joint_data[1]*Quaternion(joint_data[2].normalized(),joint_data[3]*curl)
+		skel.set_bone_pose_rotation(joint_data[0],rotation)
+
 func grip(active,holding_bat=false):
 	right_arm.visible=not holding_bat
 	bat_arm.visible=holding_bat
@@ -187,59 +244,133 @@ func grip(active,holding_bat=false):
 		fingers[i].visible=not active
 		knuckles[i].visible=active and not (holding_bat and i==1)
 
-# Fit a two-link leg to each shoe, including the model's small knee and
-# ankle offsets. Positive pitch swings a downward limb toward local -Z.
-func place_leg(i,target,drop,sway):
-	var side=2*i-1
-	var thigh=Vector2(0.41,0.009).length()
-	var shin=Vector2(0.386,0.011).length()
-	var down=0.888-drop-target.y
-	var reach=clampf(Vector2(down,target.x).length(),0.05,thigh+shin-0.0001)
-	var alpha=acos(clampf((thigh*thigh+reach*reach-shin*shin)/(2*thigh*reach),-1,1))
-	var beta=acos(clampf((thigh*thigh+shin*shin-reach*reach)/(2*thigh*shin),-1,1))
-	var a=atan2(target.x,down)+alpha-atan2(0.009,0.41)
-	var b=beta-PI+atan2(0.009,0.41)+atan2(0.011,0.386)
-	hips[i].position=Vector3(0.091*side+sway,0.888-drop,0)
-	hips[i].rotation=Vector3(a,0,-sway*1.15)
-	knees[i].rotation.x=b
-	ankles[i].rotation=Vector3(target.z-a-b,-side*0.045,sway)
+# Adapted from MCV India Game/hero.gd (MIT, see Play/MCV-Motion-LICENSE.txt).
+# Shoe dimensions relative to the ankle in metres (sole height, heel, toe).
+# The two boots on the female model have slightly different pivots.
+const SOLES=[
+	[Vector3(.1535,.083,.197),Vector3(.1535,.083,.197)],
+	[Vector3(.0843,.035,.193),Vector3(.0915,.035,.193)],
+]
 
-func pose(m,dt):
+func fitted_foot(m,i):
+	var shoe=m.foot(i)
+	var sole=SOLES[character][i]
+	# Replace only MCV's pivot correction. Keep the original contact and swing curves.
+	var dh=sole.x-m.ANKLE
+	var edge=sole.y-m.HEEL if shoe.z>0 else m.TOE-sole.z
+	var c=cos(shoe.z)
+	var sn=sin(shoe.z)
+	shoe.x-=dh*sn+edge*(1.0-c)
+	shoe.y+=dh*c+edge*sn
+	return shoe
+
+func place_leg(i,shoe,lateral,forward):
+	var thigh=leg_lengths[i].x
+	var shin=leg_lengths[i].y
+	var down=hips[i].position.y-shoe.y
+	var depth=Vector2(down,lateral).length()
+	var reach=clampf(Vector2(depth,forward).length(),0.05,thigh+shin-0.0001)
+	var alpha=acos(clampf((thigh*thigh+reach*reach-shin*shin)/(2*thigh*reach),-1,1))
+	var bend=acos(clampf((reach*reach-thigh*thigh-shin*shin)/(2*thigh*shin),-1,1))
+	var side=2*i-1
+	var roll=atan2(lateral,down)
+	var a=atan2(forward,depth)+alpha
+	var b=-bend
+	hips[i].basis=Basis(Vector3.BACK,roll)*Basis(Vector3.RIGHT,a)
+	knees[i].rotation.x=b
+	ankles[i].basis=Basis(Vector3.RIGHT,-a-b)*Basis(Vector3.BACK,-roll)*Basis(Vector3.UP,-side*0.055)*Basis(Vector3.RIGHT,shoe.z)
+
+func pose(m,dt,empty_handed=true):
 	breath+=dt*2.4
-	var running=m.run_blend()
+	wrists.fill(Basis.IDENTITY)
+	var run=m.run_blend()
+	var curl=maxf(m.grip_blend,run) if empty_handed else 0.0
+	set_running_grip(curl)
+	var half_curl=1.0-absf(2*curl-1.0)
 	var weight=smoothstep(0.0,1.32,m.pace)
+	var grounded=weight*(1.0-m.jump_blend)
 	var angle=m.phase*TAU
-	var swing=cos(angle+running*0.5)
-	var twist=weight*swing*(1-m.tuck)
-	var sway=-sin(angle)*weight*lerpf(0.029,0.012,running)*(1-m.tuck)
-	var feet=[m.foot(0),m.foot(1)]
-	var walk_drop=0.021+0.062*pow(cos(angle-0.12),2)
-	var run_drop=0.033+0.057*cos(2*angle-1.36)
-	var drop=lerpf(0.009,lerpf(walk_drop,run_drop,running),weight)
-	drop+=m.compress*0.145
-	for foot in feet:
-		var limit=foot.y+sqrt(maxf(0.0,0.795*0.795-foot.x*foot.x))
-		drop=maxf(drop,0.888-limit)
-	var lean=0.026+weight*(0.041+0.14*running)+m.push+0.32*m.compress+0.14*m.tuck
-	pelvis.position=Vector3(sway,-drop,0)
-	pelvis.rotation.y=0.065*twist
-	torso.position=Vector3(sway,0.99-drop+0.003*sin(breath),-0.012*m.compress)
-	torso.rotation=Vector3(-lean+0.008*sin(breath),-twist*(0.1+running*0.085),m.turn_lean-0.69*sway)
-	head.rotation=Vector3(0.022+0.74*lean,twist*0.107+0.033*sin(breath*0.42),-0.5*m.turn_lean)
+	var swing=angle+lerpf(0.03,0.64,run)
+	var twist=grounded*cos(swing)
+	var sway=-sin(angle+0.26)*grounded*lerpf(0.027,0.013,run)
+	var feet=[fitted_foot(m,0),fitted_foot(m,1)]
+	var walk_drop=0.036+0.025*cos(2*angle-0.38)
+	var run_drop=0.045+0.057*cos(2*angle-1.44)
+	var drop=lerpf(0.003,lerpf(walk_drop,run_drop,run),grounded)
+	var load=m.compress*lerpf(1.0,0.52,run)
+	drop+=load*0.144
+	var lean=0.026+weight*(0.032+0.135*run)+m.push+0.31*load+0.095*m.tuck
+	var yaw=twist*(0.085+0.062*run)+m.lead*m.jump_blend*lerpf(0.058,0.16,run)
+	# Rotate the pelvis around the hips, not the origin at ground level.
+	pelvis.rotation=Vector3(0,-0.078*twist,-0.88*sway)
+	var center=(hip_rest[0]+hip_rest[1])*0.5
+	var shift=Vector3(sway,0,0.036*load)
+	# The skinned pelvis is already at root_rest. Apply just its displacement.
+	pelvis.position=shift+(pelvis.basis*(root_rest-center))-(root_rest-center)
+	var track=lerpf([.135,.095][character],lerpf(.082,.057,run),weight)
 	for i in 2:
-		place_leg(i,feet[i],drop,sway)
 		var side=2*i-1
-		var drive=side*twist
-		var arm=-0.135-0.33*running+drive*lerpf(0.36,0.88,running)
-		var elbow=0.28+0.16*weight+0.89*running+drive*0.14
-		arm-=m.compress*0.48
-		var takeoff=clampf(m.launch_speed/6.5,0,1)
-		var reach=lerpf(1.14,0.64+0.81*side*m.lead,takeoff)
-		arm+=m.tuck*reach
-		shoulders[i].rotation=Vector3(arm,side*running*0.14,side*(0.133+0.055*weight+0.38*m.tuck))
-		elbows[i].rotation=Vector3(elbow+0.22*m.tuck,0,-side*0.055)
+		var hip=center+shift+pelvis.basis*(hip_rest[i]-center)
+		hips[i].position=hip
+		var lateral=side*track-hip.x
+		var forward=feet[i].x+hip.z-center.z
+		var max_reach=leg_lengths[i].x+leg_lengths[i].y-0.003
+		var limit=sqrt(maxf(0.0,max_reach*max_reach-forward*forward-lateral*lateral))
+		var required=hip.y-feet[i].y-limit
+		# Ease into full extension to avoid a visible knee snap.
+		var margin=maxf(0.0,0.018-absf(required-drop))
+		drop=maxf(drop,required)+margin*margin/0.072
+	pelvis.position.y-=drop
+	torso.position=Vector3(sway,0.99-drop+0.003*sin(breath),shift.z)
+	torso.rotation=Vector3(-lean+0.008*sin(breath),yaw,m.turn_lean+0.92*sway)
+	head.rotation=Vector3(0.022+0.74*lean,-0.82*yaw+0.021*sin(breath*0.42),-0.65*torso.rotation.z)
+	for i in 2:
+		var side=2*i-1
+		hips[i].position.y-=drop
+		place_leg(i,feet[i],side*track-hips[i].position.x,feet[i].x+hips[i].position.z-center.z)
+		pose_arm(i,m,side,weight,run,swing,empty_handed,half_curl)
 	_posed_this_frame=true
 	sync_rig()
+
+func pose_arm(i,m,side,weight,run,swing,empty_handed,half_curl):
+	# Elbows lag the shoulder reversal, and flex more on the forward drive.
+	var drive=side*cos(swing-0.16)*weight
+	var arm=-0.135-0.22*run+drive*lerpf(0.32,0.77,run)
+	var elbow=0.28+weight*(0.09+0.93*run)+side*cos(swing-0.46)*weight*lerpf(0.09,0.18,run)
+	var spread=0.133+0.035*weight
+	var free=1.0 if empty_handed else 0.0
+	if m.jump_time>=0:
+		var speed=clampf(m.launch_speed/m.RUN,0,1)
+		var windup=m.compress*(1.0-speed*0.64)
+		var up=smoothstep(m.LOAD*0.42,m.LOAD+0.12,m.jump_time)
+		var down=smoothstep(0.44,0.95,m.air)
+		var release=1.0-smoothstep(m.LOAD+m.FLIGHT,m.DURATION,m.jump_time)
+		var lift=up*release
+		free*=1.0-lift
+		var opposite=side*m.lead
+		var reach=lerpf(1.0+opposite*0.21,0.02+opposite*0.83,speed)
+		var balance=lerpf(-0.21+opposite*0.11,-0.34+opposite*0.62,speed)
+		arm=lerpf(arm,lerpf(reach-0.23*m.tuck,balance,down),lift)-0.49*windup
+		var bend=lerpf(0.7+0.25*m.tuck,1.21,speed)+0.13*opposite
+		elbow=lerpf(elbow,lerpf(bend,lerpf(0.33,1.14,speed),down),lift)
+		spread+=lift*(0.16+0.25*down)*(1.0-0.4*speed)
+	# Keep the elbow outside the waist. Fold the forearm in towards the
+	# midline only after the hand has swung past the front of the hip.
+	var pump=run*free
+	var forward=smoothstep(0.04,0.90,drive)
+	arm+=pump*(0.06-0.05*drive)
+	elbow+=pump*(0.17-0.04*drive)
+	spread+=pump*0.109
+	# Before the elbow rises, the curling fingertips sweep closest to the
+	# leg. Allow extra room on the inside of a turn as the torso banks.
+	var bank=maxf(0.0,-side*m.turn_lean)
+	spread+=free*(1.0-run)*(0.06*(hand_curl+half_curl)+0.43*bank)
+	var shoulder_yaw=run*lerpf(0.12,lerpf(-0.035,0.06,forward),free)
+	var forearm_yaw=run*lerpf(0.14,lerpf(-0.02,0.17,forward),free)
+	var run_inward=lerpf(0.165,lerpf(-0.015,0.12,forward),free)
+	var inward=lerpf(0.055,run_inward,run)
+	shoulders[i].rotation=Vector3(arm,side*shoulder_yaw,side*spread)
+	elbows[i].rotation=Vector3(elbow,side*forearm_yaw,-side*inward)
 
 func _process(_dt):
 	if _posed_this_frame:
@@ -278,10 +409,10 @@ func sync_rig():
 	desired["RightFoot"]=ankle_r_b
 	desired["LeftArm"]=sh_l_b
 	desired["LeftForeArm"]=el_l_b
-	desired["LeftHand"]=el_l_b
+	desired["LeftHand"]=el_l_b*wrists[0]
 	desired["RightArm"]=sh_r_b
 	desired["RightForeArm"]=el_r_b
-	desired["RightHand"]=el_r_b
+	desired["RightHand"]=el_r_b*wrists[1]
 	# Apply bone rotations in strict parent-to-child order using cached rest topology.
 	var posed_hero=_posed_hero
 	var hips_idx=bone_ids["Hips"]

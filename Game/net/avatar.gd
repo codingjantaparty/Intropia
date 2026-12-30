@@ -1,4 +1,5 @@
 extends RefCounted
+const Styles=preload("res://characters/male/hairstyles/styles.gd")
 const OPTIONS=[
 	["Original","Amber","Crimson","Teal"],
 	["Original","Espresso","Auburn"],
@@ -8,7 +9,11 @@ const OUTFIT=[Color.WHITE,Color("ffd082"),Color("e88e99"),Color("7fd9cf")]
 const HAIR=[Color.WHITE,Color("6e5446"),Color("b8734d")]
 const SKIN=[Color.WHITE,Color(1.18,1.14,1.12),Color(1.06,0.92,0.82),Color(0.86,0.72,0.62),Color(0.62,0.48,0.40)]
 
+static func options(character:int,field:int):
+	return Styles.NAMES if character==0 and field==1 else OPTIONS[field]
+
 static func apply(model,choice:Vector3i):
+	if model.hair:Styles.select(model.hair,choice.y)
 	for item in model.base_materials:
 		var mesh=item[0]
 		var surf=item[1]
@@ -18,7 +23,7 @@ static func apply(model,choice:Vector3i):
 		var tint=Color.WHITE
 		if "outfit" in nm or "top" in nm or "bottom" in nm or "footwear" in nm or "shoe" in nm or "glove" in nm:
 			tint=OUTFIT[choice.x]
-		elif "hair" in nm or "hat" in nm:
+		elif model.character==1 and ("hair" in nm or "hat" in nm):
 			tint=HAIR[choice.y]
 		elif "skin" in nm or "body" in nm:
 			# Keep eyes/teeth un-tinted when possible (Emily Bodymat_1 is body skin+suit; tint lightly).

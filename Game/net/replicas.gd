@@ -45,8 +45,13 @@ func correct():
 	if not room.running or g.is_queued_for_deletion():return
 	var f=room.samples[room.me]
 	# Keep the driver's controls local while restoring the last admitted pose.
-	g.car.position=Vector3(f[12],0,f[13])
-	g.car.rotation.y=f[14]
+	var restored=Transform3D(Basis(Vector3.UP,f[14]),Vector3(f[12],0,f[13]))
+	if g.car is RigidBody3D:
+		g.car.teleport(restored)
+		if not bool(f[11]):g.car.park()
+	else:
+		g.car.position=restored.origin
+		g.car.rotation.y=f[14]
 	g.city.damage[g.car].coast=Vector3.ZERO
 	g.speed=0
 	g.pos=Vector3(f[2],0,f[4])
@@ -67,7 +72,7 @@ func spawn(id):
 	var human=Hero.new(room.members[id].character)
 	root.add_child(human)
 	Avatar.apply(human,room.members[id].look)
-	var vehicle=Actors.car(root)
+	var vehicle=Actors.car(root,false)
 	var body=vehicle.get_node("Body")
 	var body_meshes=[]
 	for mesh in vehicle.find_children("*","MeshInstance3D",true,false):
@@ -185,6 +190,7 @@ func render(r,f,dt,anchored):
 	m.launch_speed=f[10]
 	m.jump_time=f[8]
 	m.air=0.
+	m.jump_blend=0.
 	m.tuck=0.
 	m.compress=0.
 	if m.jump_time>=0:m.advance_jump(0)

@@ -14,11 +14,11 @@ func _draw():
 	var gold=Color("ffdb88")
 	var dark=Color("181b32")
 	var ink=Color("30213c")
-	for y in range(0,720,2):
-		var c=top.lerp(apricot,smoothstep(-75,285,y)) if y<285 else apricot.lerp(gold,smoothstep(285,465,y))
+	for y in range(0,488,2):
+		var c=top.lerp(apricot,smoothstep(-40,195,y)) if y<195 else apricot.lerp(gold,smoothstep(195,340,y))
 		rect(0,y,766,2,c)
-	draw_circle(Vector2(378,304),183,Color("ffde943c"))
-	draw_circle(Vector2(378,304),163,Color("ffe5a0"))
+	draw_circle(Vector2(378,206),148,Color("ffde943c"))
+	draw_circle(Vector2(378,206),132,Color("ffe5a0"))
 	for i in 36:
 		var x=rng.randi_range(-100,720)
 		var y=rng.randi_range(96,367)
@@ -27,6 +27,8 @@ func _draw():
 		var p=Vector2(rng.randi_range(490,641),rng.randi_range(95,163))
 		line(p-Vector2(8,4),p,ink,1.5)
 		line(p,p+Vector2(7,-6),ink,1.5)
+	# Bring the stage and skyline up to the shorter character viewport.
+	draw_set_transform(Vector2(0,-124))
 	for layer in 3:
 		var x=-10
 		var c=[Color("ce6964"),Color("994c5d"),Color("633858")][layer]
@@ -43,8 +45,7 @@ func _draw():
 			x+=w+1
 	# The Spire and the roofs facing the Liffey.
 	var tower=Color("733c4c")
-	draw_colored_polygon(PackedVector2Array([Vector2(131,107),Vector2(125,421),Vector2(137,421)]),tower)
-	line(Vector2(131,107),Vector2(131,143),Color("ffe9b4"),2.0)
+	draw_colored_polygon(PackedVector2Array([Vector2(131,231),Vector2(125,421),Vector2(137,421)]),tower)
 	rect(62,339,206,90,tower)
 	draw_colored_polygon(PackedVector2Array([Vector2(54,339),Vector2(165,297),Vector2(276,339)]),tower)
 	for i in 6:
@@ -70,7 +71,7 @@ func _draw():
 		var c=Color("171829")
 		c.a=i/84.
 		rect(0,548+i,760,1,c)
-	draw_set_transform(Vector2(375,575),0,Vector2(1,.132))
+	draw_set_transform(Vector2(375,451),0,Vector2(1,.132))
 	draw_circle(Vector2.ZERO,191,Color("0b1222"))
 	draw_arc(Vector2.ZERO,186,0,TAU,80,Color("a95a54"),5,true)
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)

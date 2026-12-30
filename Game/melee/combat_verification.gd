@@ -1,4 +1,4 @@
-extends "res://main.gd"
+extends "res://perf/npc_fixture.gd"
 
 var subject
 var failures=0

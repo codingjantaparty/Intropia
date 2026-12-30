@@ -29,6 +29,30 @@ var carousel_boost=0.0
 var ferris_boost=0.0
 var coaster_boost=0.0
 var club_boost=0.0
+var _collider_tag=""
+
+func _solid_circle(k,x:float,z:float,r:float,top_y:float=1.0,tag_override=null):
+	var wp=k.frame*Vector3(x,0.0,z)
+	L.add_prop_circle(Vector2(wp.x,wp.z),r,top_y,_collider_tag if tag_override==null else tag_override)
+
+func _solid_box(k,x:float,z:float,hw:float,hd:float,top_y:float=1.0,yaw:float=0.0,tag_override=null):
+	var xf=k.frame*Transform3D(Basis(Vector3.UP,yaw),Vector3(x,0.0,z))
+	L.add_prop_box(xf,Vector2.ZERO,Vector2(hw,hd),top_y,_collider_tag if tag_override==null else tag_override)
+
+func _solid_seg(k,p0:Vector3,p1:Vector3,half_thick:float,top_y:float=1.16,tag_override=null):
+	var wp0=k.frame*p0
+	var wp1=k.frame*p1
+	L.add_prop_segment(Vector2(wp0.x,wp0.z),Vector2(wp1.x,wp1.z),half_thick,top_y,_collider_tag if tag_override==null else tag_override)
+
+func _road_sdf(p:Vector2)->float:
+	var r_mid=(L.RING_IN+L.RING_OUT)*0.5
+	var r_hw=(L.RING_OUT-L.RING_IN)*0.5
+	var d=absf(p.length()-r_mid)-r_hw
+	for seg in L.ROADS:
+		var ab:Vector2=seg[1]-seg[0]
+		var t=clampf((p-seg[0]).dot(ab)/ab.length_squared(),0.0,1.0)
+		d=minf(d,p.distance_to(seg[0]+ab*t)-float(seg[2]))
+	return d
 
 # --- Stage B: claimable home plots, ride interactions, nightclub interior ---------
 # Returns the index of the flagged plot nearest to a world position, or -1.
@@ -61,23 +85,33 @@ func _build_plot_house(i:int,style:int):
 	var pl=plots[i]
 	if built_plots.has(i) and is_instance_valid(built_plots[i]):
 		built_plots[i].queue_free()
+	L.clear_prop_tag("plot_sale_"+str(i))
+	L.clear_prop_tag("plot_"+str(i))
+	_collider_tag="plot_"+str(i)
 	var st=HOUSE_STYLES[style%HOUSE_STYLES.size()]
 	var kit=Kit.new(self)
 	kit.node.name="ClaimedPlot"+str(i)
 	build_house(kit,Rect2(pl.pos.x-14,pl.pos.z-10,28,20),st.wall,st.roof,st.accent,st.two,st.pitched,st.tex,true)
+	_solid_box(kit,pl.pos.x,pl.pos.z,11.9,7.9,10.2 if st.two else 5.8)
+	game.hangouts.begin_garden(i)
 	_plot_garden(kit,pl)
+	game.hangouts.plot_slot=-1
 	kit.finish()
 	for child in kit.node.get_children():
 		if child is MultiMeshInstance3D:child.visibility_range_end=0.0
 	built_plots[i]=kit.node
+	_collider_tag=""
+	if game and game.city and game.city.island_physics and game.city.island_physics.is_node_ready():
+		game.city.island_physics.rebuild_prop_tag("plot_sale_"+str(i))
+		game.city.island_physics.rebuild_prop_tag("plot_"+str(i))
 
 # Garden furniture placed around a claimed plot so it reads as a lived-in home.
 func _plot_garden(k,pl):
 	var c=pl.pos
 	k.put(c.x,0.10,c.z-9.4,25.0,0.16,4.6,"c9c3b5")            # driveway apron
 	k.put(c.x-9.0,0.14,c.z-9.4,3.0,0.18,4.2,"b7b1a3")          # car pad
-	cafe_table(k,c.x+9.6,c.z+6.4,0.6)
-	bench(k,c.x-9.8,c.z+6.0,PI/2,"b98a5c","4b3b2c")
+	cafe_table(k,c.x+9.6,c.z+10.2,0.6)
+	bench(k,c.x-9.8,c.z+10.0,PI/2,"b98a5c","4b3b2c")
 	litter_bin(k,c.x+12.4,c.z+2.0)
 	flowerbed(k,c.x-6.0,c.z+8.2,4.0,2.0,"f78fb3","ffd452")
 	for sx in [-12.0,12.0]:
@@ -91,6 +125,9 @@ func claim_plot(i:int,style:int=0)->Vector3:
 	pl.claimed=true
 	pl.style=style
 	_build_plot_house(i,style)
+	if game and not game.driving and not game.clear_at(game.pos,0.34):
+		var safe=Vector3(pl.pos.x,0.0,pl.pos.z+11.2)
+		if game.clear_at(safe,0.34):game.pos=safe
 	return pl.pos
 
 # Cycles a claimed plot through the available house styles; returns its name.
@@ -132,6 +169,7 @@ func _input(e):
 	if not (e is InputEventKey) or not e.pressed or e.echo:return
 	if e.keycode!=KEY_E or not game:return
 	if game.paused or game.driving or game.city.body.down:return
+	if game.solo_action or (game.social and (game.social.busy() or game.social.field.visible)):return
 	var p=game.pos
 	var plot=nearest_plot(p,Map.PLOT_RANGE)
 	if plot>=0:
@@ -157,6 +195,9 @@ func _notice(msg:String):
 func build(host):
 	game=host
 	name="SocialIsland"
+	L.reset_props()
+	game.hangouts.seats.clear()
+	_collider_tag=""
 	var rng=RandomNumberGenerator.new()
 	rng.seed=2026
 	var k_env=Kit.new(self); k_env.node.name="Landscape"
@@ -179,6 +220,7 @@ func build(host):
 	build_relax_zone(k_relax,rng)
 	build_roads_and_coast(k_env,rng)
 	build_walkway_detail(k_env,rng)
+	game.hangouts.reserve_gardens(plots.size())
 
 	for kit in [k_env,k_plaza,k_park,k_amuse,k_house,k_club,k_pool,k_shop,k_relax]:
 		kit.finish()
@@ -275,6 +317,7 @@ func shade_hex(hex:String,f:float):
 
 func tree(k,x,z,h=7.2,col="3d8a37",trunk="6b482d",style=0):
 	var r=h*0.085
+	_solid_circle(k,x,z,maxf(0.28,h*0.055),h*0.7)
 	if style==1:
 		# Detailed 4-tier stylized evergreen pine with warm highlight tips
 		k.bar(Vector3(x,0,z),Vector3(x,h*0.42,z),r*1.15,trunk,"round")
@@ -306,6 +349,7 @@ func tree(k,x,z,h=7.2,col="3d8a37",trunk="6b482d",style=0):
 
 func palm(k,x,z,h=8.8):
 	# Curved segmented ribbed trunk + coconuts + 2-tier 10-frond lush tropical crown
+	_solid_circle(k,x,z,0.26,h*0.85)
 	var dir_a=x*0.37+z*0.19
 	var bend=Vector3(cos(dir_a)*0.9,0,sin(dir_a)*0.9)
 	var prev=Vector3(x,0,z)
@@ -336,11 +380,13 @@ func palm(k,x,z,h=8.8):
 		k.bar(mid,tip,0.11,"62c456","box")
 
 func bush(k,x,z,s=1.1,col="438a39"):
+	_solid_circle(k,x,z,s*0.58,s*0.74)
 	k.put(x,s*0.36,z,s*1.25,s*0.76,s*1.12,col,"orb")
 	k.put(x+s*0.38,s*0.26,z+s*0.24,s*0.78,s*0.56,s*0.74,shade_hex(col,-0.10),"orb")
 	k.put(x-s*0.30,s*0.30,z-s*0.26,s*0.68,s*0.52,s*0.68,shade_hex(col,0.12),"orb")
 
 func flowerbed(k,x,z,w,d,c1="f26e8a",c2="ffd159"):
+	_solid_box(k,x,z,(w+0.5)*0.5,(d+0.5)*0.5,0.58)
 	k.put(x,0.14,z,w+0.3,0.28,d+0.3,"a89f90")
 	k.put(x,0.30,z,w+0.5,0.08,d+0.5,"cdc3b2")
 	k.put(x,0.26,z,w-0.25,0.12,d-0.25,"3f7833")
@@ -353,8 +399,29 @@ func flowerbed(k,x,z,w,d,c1="f26e8a",c2="ffd159"):
 			k.put(fx,0.37,fz,0.48,0.22,0.48,"4c943e","orb")
 			k.put(fx,0.49,fz,0.28,0.18,0.28,c1 if (ix+iz)%2==0 else c2,"orb")
 
+# Procedural trails can cross ponds and ride foundations. Move only
+# obstructed trail furniture to the nearest clear patch on the same bank.
+func trail_bench(k,p,yaw,wood="a86c3e",metal="2a323b"):
+	for r in range(0,31):
+		for i in (1 if r==0 else 16):
+			var q=p+Vector2.RIGHT.rotated(i*TAU/16)*r
+			if _road_sdf(q)<2. or L.island_sdf(q)>-3.5:continue
+			var clear=true
+			for x in [-1.,0.,1.]:
+				for z in [0.,-.83]:
+					var at=Vector3(q.x,0,q.y)+Vector3(x,0,z).rotated(Vector3.UP,yaw)
+					if L.collision_normal(at,.49)!=Vector3.ZERO or L.water_depth(Vector2(at.x,at.z))>.02:
+						clear=false
+						break
+				if not clear:break
+			if clear:
+				bench(k,q.x,q.y,yaw,wood,metal)
+				return
+
 func bench(k,x,z,yaw,wood="a86c3e",metal="2a323b"):
 	k.frame=Transform3D(Basis(Vector3.UP,yaw),Vector3(x,0,z))
+	_solid_box(k,0.0,0.0,1.20,0.29,0.90)
+	for slot in [-.61,0.,.61]:game.hangouts.add("Bench",k.frame,Vector3(slot,.47,-.045))
 	for s in [-0.98,0.98]:
 		k.put(s,0.22,0,0.12,0.44,0.56,metal)
 		k.put(s,0.54,-0.02,0.12,0.08,0.54,metal) # armrest
@@ -366,6 +433,7 @@ func bench(k,x,z,yaw,wood="a86c3e",metal="2a323b"):
 	k.frame=Transform3D.IDENTITY
 
 func umbrella(k,x,z,c1="f26e63",c2="fff6e6"):
+	_solid_circle(k,x,z,0.36,0.20)
 	k.put(x,0.08,z,0.75,0.16,0.75,"595550","round")
 	k.put(x,1.35,z,0.09,2.7,0.09,"d8cfc0","round")
 	k.put(x,2.48,z,4.0,0.45,4.0,c1,"cap")
@@ -375,6 +443,8 @@ func umbrella(k,x,z,c1="f26e63",c2="fff6e6"):
 
 func lounger(k,x,z,yaw,col="fff6ea"):
 	k.frame=Transform3D(Basis(Vector3.UP,yaw),Vector3(x,0,z))
+	_solid_box(k,0.0,0.0,0.43,1.04,0.80)
+	game.hangouts.add("Lounger",k.frame,Vector3(0,.41,-.29),PI)
 	for lx in [-0.34,0.34]:
 		for lz in [-0.82,0.82]:
 			k.put(lx,0.14,lz,0.08,0.28,0.08,"8a6342")
@@ -386,6 +456,7 @@ func lounger(k,x,z,yaw,col="fff6ea"):
 
 func lamp_post(k,x,z,real_light=false):
 	# Ornate classic coastal lamp with fluted base, collar & glass cage lantern
+	_solid_circle(k,x,z,0.26,5.6)
 	k.put(x,0.20,z,0.52,0.40,0.52,"2a3038","round")
 	k.put(x,0.48,z,0.34,0.20,0.34,"363e48","cap")
 	k.put(x,2.55,z,0.16,4.4,0.16,"2e353f","round")
@@ -403,6 +474,7 @@ func ride_gate(k,x,z,yaw,label,c1="e64b4b",c2="ffd154"):
 	k.frame=Transform3D(Basis(Vector3.UP,yaw),Vector3(x,0,z))
 	k.put(0,0.09,0,5.2,0.18,4.2,"d6cdbd")                     # gate apron
 	for sx in [-2.4,2.4]:                                      # gate pillars
+		_solid_box(k,sx,0.0,0.20,0.20,3.5)
 		k.put(sx,1.65,0,0.36,3.3,0.36,c1)
 		k.put(sx,3.36,0,0.52,0.24,0.52,c2,"lit")
 	k.put(0,3.05,0,4.9,0.55,0.5,c1)                            # marquee beam
@@ -411,11 +483,13 @@ func ride_gate(k,x,z,yaw,label,c1="e64b4b",c2="ffd154"):
 	# Turnstile arms at the entry line.
 	for i in 3:
 		k.bar(Vector3(0,1.02,0),Vector3(0,1.02,0).rotated(Vector3.UP,i*TAU/3.0)*1.0+Vector3(0,1.02,0),0.075,"9aa4b2")
+	_solid_circle(k,0.0,0.0,0.18,1.47)
 	k.put(0,1.02,0,0.30,0.90,0.30,"5c646f","round")
 	# Serpentine queue: paired posts joined by rope on the approach side.
 	for q in 5:
 		var qz=1.9+q*1.5
 		for sx2 in [-1.9,1.9]:
+			_solid_circle(k,sx2,qz,0.10,1.38)
 			k.put(sx2,0.62,qz,0.14,1.24,0.14,"e2d8c6","round")
 			k.put(sx2,1.30,qz,0.26,0.16,0.26,c2,"lit")
 		k.bar(Vector3(-1.9,1.14,qz),Vector3(1.9,1.14,qz),0.045,"c2479e" if q%2==0 else "48c6f0")
@@ -423,20 +497,26 @@ func ride_gate(k,x,z,yaw,label,c1="e64b4b",c2="ffd154"):
 
 # Warm lit bollard used to line promenades and decks after dark.
 func lit_bollard(k,x,z,col="ffe7a8"):
+	_solid_circle(k,x,z,0.18,0.98)
 	k.put(x,0.34,z,0.30,0.68,0.30,"3a4048","round")
 	k.put(x,0.72,z,0.40,0.16,0.40,"2e343c","round")
 	k.put(x,0.86,z,0.30,0.24,0.30,col,"lit")
 
 func rock(k,x,z,s=2.0,col="7f7e78"):
+	_solid_circle(k,x,z,s*0.66,s*0.66)
+	_solid_circle(k,x+s*0.48,z-s*0.32,s*0.44,s*0.45)
+	_solid_circle(k,x-s*0.42,z+s*0.30,s*0.37,s*0.36)
 	k.put(x,s*0.30,z,s*1.55,s*0.72,s*1.28,col,"orb")
 	k.put(x+s*0.48,s*0.20,z-s*0.32,s*0.95,s*0.50,s*0.92,shade_hex(col,-0.10),"orb")
 	k.put(x-s*0.42,s*0.16,z+s*0.30,s*0.80,s*0.40,s*0.78,shade_hex(col,0.08),"orb")
 
 func picnic_table(k,x,z,yaw=0.0):
 	k.frame=Transform3D(Basis(Vector3.UP,yaw),Vector3(x,0,z))
+	_solid_box(k,0.0,0.0,1.15,0.97,0.78)
 	for j in 3:
 		k.put(0,0.74,-0.32+j*0.32,2.30,0.08,0.28,"b87b48" if j%2==0 else "a86e3e")
 	for s in [-0.80,0.80]:
+		for slot in [-.58,0.,.58]:game.hangouts.add("Picnic bench",k.frame,Vector3(slot,.4575,s),PI if s<0 else 0.)
 		k.put(0,0.42,s,2.30,0.075,0.34,"9e6739")
 		k.put(-0.88,0.37,s*0.48,0.12,0.74,0.12,"633f22")
 		k.put(0.88,0.37,s*0.48,0.12,0.74,0.12,"633f22")
@@ -466,12 +546,14 @@ func striped_awning(k,x,y,z,w,d,c1,c2="f7f3ea",stripes=6):
 		k.put(sx,y-d*0.24,z+d,sw-0.02,0.36,0.12,c1 if i%2==0 else c2)
 
 func litter_bin(k,x,z,col="3f4a44"):
+	_solid_circle(k,x,z,0.36,1.20)
 	k.put(x,0.55,z,0.62,1.1,0.62,col,"round")
 	k.put(x,1.14,z,0.72,0.12,0.72,"2a323b","round")
 	k.put(x,1.02,z,0.36,0.10,0.36,"8fa39a","round")
 
 func cafe_table(k,x,z,yaw=0.0,col="f5efe4",leg="4a4640",seat="c9c1b1"):
 	k.frame=Transform3D(Basis(Vector3.UP,yaw),Vector3(x,0,z))
+	_solid_circle(k,0.0,0.0,0.75,0.79)
 	k.put(0,0.74,0,1.5,0.09,1.5,col,"round")
 	k.put(0,0.38,0,0.14,0.72,0.14,leg,"round")
 	k.put(0,0.06,0,0.86,0.12,0.86,leg,"round")
@@ -479,6 +561,8 @@ func cafe_table(k,x,z,yaw=0.0,col="f5efe4",leg="4a4640",seat="c9c1b1"):
 		var a=float(i)*TAU/3.0+0.4
 		var cx=cos(a)*1.32; var cz=sin(a)*1.32
 		var cyaw=atan2(-cos(a),-sin(a))
+		_solid_box(k,cx,cz,0.31,0.32,1.01,cyaw)
+		game.hangouts.add("Chair",k.frame,Vector3(cx,.50,cz),cyaw+PI)
 		k.put(cx,0.44,cz,0.62,0.12,0.62,seat,"box",0.0,cyaw,0.0)
 		k.put(cx+cos(a)*0.27,0.72,cz+sin(a)*0.27,0.60,0.58,0.09,seat,"box",0.0,cyaw,0.0)
 		for lx in [-0.22,0.22]:
@@ -488,6 +572,8 @@ func cafe_table(k,x,z,yaw=0.0,col="f5efe4",leg="4a4640",seat="c9c1b1"):
 
 # Sagging catenary of warm bulbs between two posts: cheap, reads great at night.
 func string_lights(k,a:Vector3,b:Vector3,h=4.3,col="2e353f",bulb="ffe7a8"):
+	_solid_circle(k,a.x,a.z,0.15,h+0.2)
+	_solid_circle(k,b.x,b.z,0.15,h+0.2)
 	k.put(a.x,0.20,a.z,0.30,0.40,0.30,col,"round")
 	k.put(a.x,h*0.5,a.z,0.15,h,0.15,col,"round")
 	k.put(a.x,h+0.10,a.z,0.26,0.20,0.26,col,"round")
@@ -504,6 +590,7 @@ func string_lights(k,a:Vector3,b:Vector3,h=4.3,col="2e353f",bulb="ffe7a8"):
 			k.put(p0.x,p0.y-0.17,p0.z,0.20,0.20,0.20,bulb,"lamp")
 
 func planter_pot(k,x,z,col="c96e4b"):
+	_solid_circle(k,x,z,0.46,1.34)
 	k.put(x,0.32,z,0.82,0.64,0.82,col,"cap")
 	k.put(x,0.68,z,0.92,0.14,0.92,shade_hex(col,-0.12),"round")
 	k.put(x,0.98,z,0.82,0.72,0.82,"42913a","orb")
@@ -562,11 +649,12 @@ func build_spawn_plaza(k):
 	for i in 4:
 		var a=i*TAU/4.0+PI/4.0
 		litter_bin(k,cos(a)*26.6,sin(a)*26.6)
-	# Two catenary light runs cross the plaza so the fountain reads from the avenues.
-	string_lights(k,Vector3(-26,0,-26),Vector3(26,0,26))
-	string_lights(k,Vector3(26,0,-26),Vector3(-26,0,26))
+	# Two catenary light runs cross the plaza inside the ring road curb (r ~= 30.8 m).
+	string_lights(k,Vector3(-21.8,0,-21.8),Vector3(21.8,0,21.8))
+	string_lights(k,Vector3(21.8,0,-21.8),Vector3(-21.8,0,21.8))
 	# Low information kiosk facing the south avenue.
 	k.frame=Transform3D(Basis(Vector3.UP,PI),Vector3(0,0,29.0))
+	_solid_box(k,0.0,0.0,2.6,1.3,2.87)
 	k.put(0,0.16,0,5.2,0.32,2.6,"b8b2a4")
 	k.put(0,1.35,0,4.4,2.4,1.8,"e8e2d4")
 	k.put(0,2.72,0,5.0,0.30,2.4,"c05a4a")
@@ -629,6 +717,7 @@ func build_nature_park(k,rng):
 	for i in 8:
 		var a=i*TAU/8.0
 		var px=gx+cos(a)*5.5; var pz=gz+sin(a)*5.5
+		_solid_circle(k,px,pz,0.18,4.6)
 		k.put(px,2.5,pz,0.36,4.2,0.36,"664024","round")
 		# Decorative diagonal knee braces
 		k.bar(Vector3(px,3.6,pz),Vector3(gx+cos(a)*4.1,4.55,gz+sin(a)*4.1),0.14,"7a4f2c")
@@ -698,6 +787,7 @@ func build_amusement_park(k,rng):
 	# Grand entrance arch with towers & striped bunting
 	k.frame=Transform3D(Basis(Vector3.UP,0.65),Vector3(60,0,-66))
 	for sx in [-6.2,6.2]:
+		_solid_box(k,sx,0.0,0.9,0.9,9.7)
 		k.put(sx,4.4,0,1.2,8.8,1.2,"e64c4c")
 		k.put(sx,0.6,0,1.8,1.2,1.8,"f5efe2")
 		k.put(sx,9.0,0,1.8,1.4,1.8,"ffd154","cap")
@@ -743,6 +833,7 @@ func build_amusement_park(k,rng):
 		k.bar(a-side*0.65,a+side*0.65,0.16,"f7f0e2") # cross-tie sleeper
 		if i%3==0:
 			k.bar(Vector3(a.x,0,a.z),a+Vector3(0,-0.65,0),0.38,"35528f","round")
+			_solid_box(k,a.x,a.z,0.65,0.65,maxf(0.7,a.y))
 			k.put(a.x,0.35,a.z,1.3,0.7,1.3,"c9c6be") # concrete footing
 	coaster_train=Node3D.new()
 	add_child(coaster_train)
@@ -861,6 +952,7 @@ func build_amusement_park(k,rng):
 
 # --- 4. W Residential Housing Area (Detailed Picket Fences, Porches & Multi-Pane Windows!) ---
 func picket_fence(k,p0:Vector3,p1:Vector3,col="ede9df"):
+	_solid_seg(k,p0,p1,0.11,1.16)
 	var dist=p0.distance_to(p1)
 	k.bar(p0+Vector3(0,0.92,0),p1+Vector3(0,0.92,0),0.09,col)
 	k.bar(p0+Vector3(0,0.35,0),p1+Vector3(0,0.35,0),0.08,col)
@@ -988,6 +1080,7 @@ func build_housing(k,rng):
 			for sz in [-7.0,7.0]:
 				k.put(vx+sx,0.55,vz+sz,0.22,1.1,0.22,"f2e7c8")
 		k.put(vx,0.16,vz,22.4,0.10,14.4,"d8d2c4")
+		_solid_circle(k,vx,vz+11.0,0.16,3.6,"plot_sale_"+str(pi))
 		k.put(vx,1.5,vz+11.0,0.22,3.0,0.22,"7a5436")
 		k.put(vx,2.6,vz+11.0,7.2,2.0,0.24,"fff6e5")
 		k.sign_at(vx,2.6,vz+11.18,"FOR SALE  •  PLOT "+str(pi+1),0.50,"293847")
@@ -1086,21 +1179,33 @@ func build_nightclub(k,rng):
 	# Bar stools facing the counter.
 	for si in 9:
 		var sx2=178.0+si*3.0
+		_solid_circle(k,sx2,4.6,0.36,0.67)
+		game.hangouts.add("Bar stool",k.frame,Vector3(sx2,.67,4.6))
 		k.put(sx2,0.62,4.6,0.72,0.10,0.72,"e64cff","round")
 		k.put(sx2,0.30,4.6,0.16,0.62,0.16,"cfc6e6","round")
 		k.put(sx2,0.08,4.6,0.62,0.08,0.62,"8a7cb8","round")
-	for i in 6:k.put(178+i*4.6,0.55,6.2,0.85,1.1,0.85,"e64cff","round")
+	for i in 6:
+		_solid_circle(k,178+i*4.6,6.2,0.425,1.1)
+		game.hangouts.add("Tall stool",k.frame,Vector3(178+i*4.6,1.10,6.08))
+		k.put(178+i*4.6,0.55,6.2,0.85,1.1,0.85,"e64cff","round")
 	for vx in [178.0,202.0,224.0]:
+		_solid_box(k,vx,64.0,6.0,1.4,1.10)
+		_solid_box(k,vx,65.2,6.0,.35,1.75)
+		for slot in range(-5,6):game.hangouts.add("Booth",k.frame,Vector3(vx+slot,1.1,62.84))
 		k.put(vx,0.55,64,12.0,1.1,2.8,"6e268c")
 		k.put(vx,1.15,65.2,12.0,1.2,0.7,"9632bf")
-		k.put(vx,0.55,59.5,5.0,0.8,2.4,"3e2e66")
+		_solid_box(k,vx,58.5,2.5,1.2,0.95)
+		for slot in range(-2,3):game.hangouts.add("Booth",k.frame,Vector3(vx+slot,.95,57.54))
+		k.put(vx,0.55,58.5,5.0,0.8,2.4,"3e2e66")
 		# VIP booth table, bottle bucket and glowing centrepiece.
-		k.put(vx,0.95,61.4,3.6,0.16,1.9,"c9a6ef","round")
-		k.put(vx,0.48,61.4,0.42,0.96,0.42,"7a63b8","round")
-		k.put(vx+1.5,1.22,61.4,0.42,0.62,0.42,"ffd166","round")
-		k.put(vx-1.2,1.30,61.4,0.55,0.55,0.55,"ff6ad5","lamp")
+		_solid_box(k,vx,60.62,1.8,0.95,1.03)
+		k.put(vx,0.95,60.62,3.6,0.16,1.9,"c9a6ef","round")
+		k.put(vx,0.48,60.62,0.42,0.96,0.42,"7a63b8","round")
+		k.put(vx+1.5,1.22,60.62,0.42,0.62,0.42,"ffd166","round")
+		k.put(vx-1.2,1.30,60.62,0.55,0.55,0.55,"ff6ad5","lamp")
 	# Queue rope posts at the door plus wall-wash neon strips.
 	for qz in [30.0,33.0,39.0,42.0]:
+		_solid_circle(k,147.8,qz,0.15,1.23)
 		k.put(146.6+1.2,0.55,qz,0.14,1.1,0.14,"d9cdf5","round")
 		k.put(146.6+1.2,1.15,qz,0.30,0.16,0.30,"ffd154","round")
 		k.bar(Vector3(147.8,0.95,30.0),Vector3(147.8,0.95,33.0),0.045,"c2479e")
@@ -1139,6 +1244,7 @@ func build_pool_resort(k,rng):
 	k.sign_at(-244.4,4.2,242,"JUICE BAR",0.44,"ffe794",PI/2)
 	# Detailed diving board with handrails + chrome pool entry ladder!
 	k.put(-224,1.25,214,7.4,0.28,1.6,"f2f5f7")
+	_solid_box(k,-227.0,214.0,0.6,0.8,1.25)
 	k.put(-227,0.62,214,1.2,1.25,1.6,"3fa3cc")
 	for sz in [-0.7,0.7]:
 		k.bar(Vector3(-227.4,1.2,214+sz),Vector3(-224.2,1.8,214+sz),0.06,"d8dfe6")
@@ -1199,10 +1305,11 @@ func build_shops(k,rng):
 	flowerbed(k,13.0,214,4.2,12.0,"70e0a8","ffd452")
 	tree(k,-13.0,202,7.0,"4ca344","6b4a2e",0)
 	tree(k,13.0,226,7.0,"4ca344","6b4a2e",0)
-	bench(k,-12.5,214,PI/2)
-	bench(k,12.5,214,-PI/2)
+	bench(k,-10.35,214,-PI/2)
+	bench(k,10.35,214,PI/2)
 	for pt in [Vector2(-82,158),Vector2(-40,158),Vector2(38,158),Vector2(80,158)]:
 		umbrella(k,pt.x,pt.y,"d95b43" if pt.x<0 else "42b8a4")
+		_solid_circle(k,pt.x,pt.y,0.825,0.80)
 		k.put(pt.x,0.75,pt.y,1.65,0.10,1.65,"f2eee6","round")
 		# Outdoor dining set under each parasol so the patios read as seating areas.
 		cafe_table(k,pt.x,pt.y,0.6 if pt.x<0 else -0.4)
@@ -1226,7 +1333,6 @@ func build_shops(k,rng):
 		lit_bollard(k,19.2,float(pz3),"d9e6ff")
 	lamp_post(k,-24,158,true)
 	lamp_post(k,24,158,true)
-	lamp_post(k,0,248,false)
 
 # --- 8. SE Waterfront Relaxation Zone (Multi-Deck Yacht & Detailed Pier!) ---
 func build_relax_zone(k,rng):
@@ -1262,7 +1368,9 @@ func build_relax_zone(k,rng):
 	for px in [168.0,248.0]:
 		k.put(px,0.18,248.0,11.4,0.32,9.4,"a8764c")
 		for sx in [-4.6,4.6]:
-			for sz in [-3.6,3.6]:k.put(px+sx,2.2,248.0+sz,0.34,4.2,0.34,"6b4426")
+			for sz in [-3.6,3.6]:
+				_solid_box(k,px+sx,248.0+sz,0.17,0.17,4.3)
+				k.put(px+sx,2.2,248.0+sz,0.34,4.2,0.34,"6b4426")
 		for b_i in 5:
 			k.put(px,4.35,244.4+b_i*1.8,12.6,0.24,0.85,"8a5832") # open pergola rafters
 		bench(k,px,246.0,0.0,"c9986a","4a3322")
@@ -1326,14 +1434,15 @@ func build_roads_and_coast(k,rng):
 		if prom<236.0:continue
 		var pos=dir*prom
 		if L.DOCK_RECT.grow(7.0).has_point(pos):continue
-		# Keep the central south avenue, the SW pool road and the SE road open.
+		# Keep all road corridors and aprons open where roads meet the promenade.
 		if absf(pos.x)<16.0 and pos.y>0.0:continue
 		if absf(pos.x+118.0)<12.0 and pos.y>100.0:continue
 		if absf(pos.x-118.0)<12.0 and pos.y>100.0:continue
+		if _road_sdf(pos)<2.2:continue
 		if L.island_sdf(pos)>-3.0:continue
 		var yaw=atan2(-dir.x,-dir.y)
 		if i%4==0:
-			bench(k,pos.x,pos.y,yaw,"b98a5c" if sandy else "a8804f","4b3b2c")
+			trail_bench(k,pos,yaw,"b98a5c" if sandy else "a8804f","4b3b2c")
 		elif i%4==2:
 			litter_bin(k,pos.x,pos.y,"5d6a5c" if sandy else "4f5852")
 		elif sandy and i%4==1:
@@ -1356,6 +1465,7 @@ func build_roads_and_coast(k,rng):
 		if absf(pos.x)<16.0 and pos.y>0.0:continue
 		if absf(pos.x+118.0)<12.0 and pos.y>100.0:continue
 		if absf(pos.x-118.0)<12.0 and pos.y>100.0:continue
+		if _road_sdf(pos)<1.2:continue
 		if L.island_sdf(pos)>-3.0:continue
 		lit_bollard(k,pos.x,pos.y,"ffe7a8" if pos.y>0.0 else "d9e6ff")
 
@@ -1369,7 +1479,7 @@ func build_roads_and_coast(k,rng):
 			if L.island_sdf(dir*mid)<0.0:lo=mid
 			else:hi=mid
 		var p2=dir*(lo-6.2)
-		if L.DOCK_RECT.has_point(p2):continue
+		if L.DOCK_RECT.has_point(p2) or _road_sdf(p2)<2.2:continue
 		if i%2==0:
 			rock(k,p2.x,p2.y,rng.randf_range(1.2,2.4),"8f887e")
 		else:
@@ -1393,14 +1503,14 @@ func build_walkway_detail(k,rng):
 			var kind=s%3
 			if kind==0:
 				var p=base+normal*3.1
-				if L.island_sdf(p)<-6.0:bench(k,p.x,p.y,yaw)
+				if L.island_sdf(p)<-6.0 and _road_sdf(p)>2.8:trail_bench(k,p,yaw)
 			elif kind==1:
 				var p2=base-normal*2.6
-				if L.island_sdf(p2)<-6.0:
+				if L.island_sdf(p2)<-6.0 and _road_sdf(p2)>2.8:
 					litter_bin(k,p2.x,p2.y,"5d6a5c")
 			else:
 				var p3=base+normal*2.9
-				if L.island_sdf(p3)<-6.0:lamp_post(k,p3.x,p3.y,false)
+				if L.island_sdf(p3)<-6.0 and _road_sdf(p3)>2.8:lamp_post(k,p3.x,p3.y,false)
 
 func _process(dt):
 	anim_time+=dt

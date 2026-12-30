@@ -1,4 +1,5 @@
 extends RefCounted
+const Rest=preload("res://rest.gd")
 const Moves=preload("res://net/gestures.gd")
 const Motion=preload("res://motion.gd")
 var idle=Motion.new()
@@ -20,7 +21,6 @@ func _init(replicas):
 	room=view.room
 	net=room.social
 	if g.hangouts:net.places=g.hangouts
-	net.places.build(g)
 	net.changed.connect(change)
 	net.hint.connect(g.tell)
 	net.message.connect(receive)
@@ -96,15 +96,9 @@ func change(id,a,p,facing):
 
 func nearest():
 	var result={}
-	var best=1.88
-	for i in net.places.seats.size():
-		var seat=net.places.seats[i]
-		var d=g.pos.distance_to(seat.pos)
-		if d<best and not net.taken("seat",i):
-			best=d
-			result={"cmd":"seat","index":i,"label":"Sit  /  "+seat.label}
-	if result:return result
-	best=3.32
+	var index=net.places.nearest(g.pos,net)
+	if index>=0:return {"cmd":"seat","index":index,"label":"Sit  /  "+net.places.seats[index].label}
+	var best=3.32
 	for id in view.replicas:
 		if room.safety and room.safety.is_blocked(id):continue
 		var r=view.replicas[id]
@@ -168,7 +162,7 @@ func handle(e):
 				var r=Rect2(mx+20+(i%2)*192,176+floori(i*.5)*48,181,40)
 				if r.has_point(mp):
 					menu=false
-					if can_act():net.send("emote",i)
+					if can_act() and (i!=5 or g.ground_clear()):net.send("emote",i)
 					return true
 			for i in net.PAIRS.size():
 				var r2=Rect2(mx+20+(i%2)*192,366+floori(i*.5)*48,181,40)
@@ -180,20 +174,25 @@ func handle(e):
 		return busy() or menu or player_menu
 	if not (e is InputEventKey and e.pressed and not e.echo):return false
 	var key=e.keycode
-	if key==KEY_T:
+	if net.pending and key in [KEY_Y,KEY_N]:
+		if key==KEY_N:net.send("no",net.pending.ticket)
+		elif net.pending.target==room.me and can_act():net.send("yes",net.pending.ticket)
+		return true
+	if key==KEY_Y:
 		menu=false
 		player_menu=false
 		field.show()
 		field.grab_focus()
 		g.get_viewport().set_input_as_handled()
 		return true
-	if net.pending and key in [KEY_Y,KEY_N]:
-		if key==KEY_N:net.send("no",net.pending.ticket)
-		elif net.pending.target==room.me and can_act():net.send("yes",net.pending.ticket)
-		return true
 	if busy():
-		if key in [KEY_E,KEY_Z,KEY_C]:net.send("stop")
-		return key not in [KEY_ESCAPE,KEY_R,KEY_F2,KEY_M,KEY_F11]
+		var a=net.actions[room.me]
+		if Rest.active(a):
+			if key==KEY_L and a.kind=="emote" and not a.has("lie"):
+				if g.ground_clear(true):net.send("lie")
+			elif key in [KEY_E,KEY_C,KEY_L,KEY_SPACE,KEY_W,KEY_A,KEY_S,KEY_D]:net.send("rise")
+		elif key in [KEY_E,KEY_Z,KEY_C]:net.send("stop")
+		return key not in [KEY_ESCAPE,KEY_T,KEY_F2,KEY_M,KEY_F11]
 	if g.driving or g.city.body.down:return false
 	if player_menu:
 		if key in [KEY_ESCAPE,KEY_E,KEY_B]:
@@ -215,13 +214,15 @@ func handle(e):
 		player_menu=false
 		if can_act():net.send("emote",2)
 		return true
-	if key==KEY_C:
+	if key in [KEY_C,KEY_L]:
 		menu=false
-		player_menu=false
-		var opt=nearest()
-		if can_act():
-			if opt and opt.cmd=="seat":net.send("seat",opt.index)
-			else:net.send("emote",5)
+		if not can_act():return true
+		if key==KEY_L:
+			if g.ground_clear():net.send("emote",5)
+		else:
+			var index=net.places.nearest(g.pos,net)
+			if index>=0:net.send("seat",index)
+			else:g.tell("Move closer to an open seat")
 		return true
 	if key==KEY_B:
 		player_menu=false
@@ -240,7 +241,7 @@ func handle(e):
 			return true
 		if key>=KEY_1 and key<=KEY_6:
 			menu=false
-			if can_act():net.send("emote",key-KEY_1)
+			if can_act() and (key!=KEY_6 or g.ground_clear()):net.send("emote",key-KEY_1)
 		return true
 	if key==KEY_E:
 		var option=nearest()
@@ -338,7 +339,11 @@ func update(dt):
 		h.visible=local or h.global_position.distance_squared_to(g.pos)<2500
 		if h.visible:
 			h.pose(idle,dt)
-			Moves.animate(h,a,clock)
+			Moves.animate(h,a,clock,net.places)
+			if Rest.active(a):
+				var y=h.skel.get_bone_global_pose(h.bone_ids.Head).origin.y*h.skel_scale
+				tag.position=h.position+Vector3.UP*(y+.43)
+				shade.position=h.position+Vector3.UP*.025
 
 func guide():
 	if field.visible:return ""
@@ -346,33 +351,37 @@ func guide():
 		var a=net.actions[room.me]
 		if a.kind=="ride":
 			var driver=room.members.get(a.driver,{}).get("nick","Driver")
-			return "Riding with "+driver+"       E   Leave when stopped       T   Chat"
-		if a.kind=="pair":return net.PAIRS[a.index]+"       E   End together       T   Room chat"
-		return "E   Stand up / Stop       T   Room chat       Mouse   Look around"
+			return "Riding with "+driver+"       E   Leave when stopped       Y   Chat"
+		if a.kind=="pair":return net.PAIRS[a.index]+"       E   End together       Y   Room chat"
+		if Rest.active(a) and a.kind=="emote" and not a.has("lie"):return "L   Lie down       E   Stand up       Y   Room chat"
+		return "E   Stand up / Stop       Y   Room chat       Mouse   Look around"
 	if g.driving:
 		var count=1
 		for a in net.actions.values():
 			if a.get("driver",0)==room.me:count+=1
-		return "WASD   Drive     SPACE   Brake     E   Exit     T   Chat       Seats   %d / 4"%count
-	if nearby:return "E   "+nearby.label+"        B   Social        T   Chat        O   Voice"
-	return "WASD   Move     SHIFT   Run     SPACE   Jump     B   Social     T   Chat     O   Voice"
+		return "W  Gas   S  Brake   A/D  Steer   R  Gear   SPACE  Handbrake   E  Exit   Y  Chat   T  Reset   Seats %d/4"%count
+	if nearby:return "E   "+nearby.label+"        B   Social        Y   Chat        O   Voice"
+	return "WASD   Move     SHIFT   Run     SPACE   Jump     B   Social     Y   Chat     O   Voice"
 
 func guide_items():
 	if field.visible:return []
 	if busy():
 		var a=net.actions[room.me]
 		if a.kind=="ride":
-			return [["E","Leave car"],["T","Chat"],["O","Voice"]]
+			return [["E","Leave car"],["Y","Chat"],["O","Voice"]]
 		if a.kind=="pair":
-			return [["E","End pair"],["T","Chat"],["O","Voice"]]
-		return [["E","Stand up"],["T","Chat"],["O","Voice"]]
+			return [["E","End pair"],["Y","Chat"],["O","Voice"]]
+		if Rest.active(a):return Rest.guide(a)+[["Y","Chat"],["O","Voice"]]
+		return [["E","Stand up"],["Y","Chat"],["O","Voice"]]
 	if g.driving:
-		return [["WASD","Drive"],["SPACE","Brake"],["H","Horn"],["E","Exit"],["T","Chat"],["O","Voice"]]
-	var rows=[["WASD","Move"],["SHIFT","Run"],["SPACE","Jump"],["Z","Dance"],["C","Sit"]]
-	if nearby:rows.append(["E",nearby.label.left(13)])
+		return [["W/S","Gas/Brk"],["A/D","Steer"],["R","Gear"],["SPACE","Handbrk"],["H","Horn"],["E","Exit"],["Y","Chat"],["T","Reset"]]
+	var rows=[["WASD","Move"],["SHIFT","Run"],["SPACE","Jump"],["Z","Dance"],["C","Furniture"],["L","Ground sit"]]
+	if nearby and nearby.cmd=="seat":rows[4][1]=net.places.seats[nearby.index].label
+	elif nearby:rows.append(["E",nearby.label.left(13)])
 	rows.append(["B","Social"])
-	rows.append(["T","Chat"])
+	rows.append(["Y","Chat"])
 	rows.append(["O","Voice"])
+	rows.append(["T","Reset"])
 	return rows
 
 func draw(h,w,height):
@@ -405,7 +414,7 @@ func draw(h,w,height):
 		var px=w*.5-214
 		var pinfo=room.members[target]
 		var dist_m=g.pos.distance_to(view.replicas[target].rig.position)
-		var char_name=["Max","Emily"][clampi(int(pinfo.get("character",0)),0,1)]
+		var char_name=preload("res://hero.gd").NAMES[clampi(int(pinfo.get("character",0)),0,1)]
 		var muted=room.voice and room.voice.is_peer_muted(target)
 		var blocked=room.safety and room.safety.is_blocked(target)
 		h.panel(px,118,428,312)
@@ -452,5 +461,5 @@ func draw(h,w,height):
 		h.panel(left,top,181,40,Color("233e47"))
 		h.text(left+14,top+26,str((i+7)%10),16,h.MINT,true)
 		h.text(left+52,top+26,net.PAIRS[i],17,h.WHITE if target else Color("92a6b6"))
-	h.text(x+22,497,"Z  Dance    C  Sit    B  Close    Click / 1-6",14,h.MINT)
+	h.text(x+22,497,"Z  Dance    C  Seat    L  Ground    B  Close",14,h.MINT)
 

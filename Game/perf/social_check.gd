@@ -11,33 +11,39 @@ func run():
 	port=31996
 	server=service()
 	net=server.social
+	# This network-only fixture has no island builder. Give it deterministic slots.
+	for i in 27:
+		net.places.add("Bench",Transform3D.IDENTITY,Vector3(i-13,.47,16))
 	check(server.host(port,"Courtyard",{"nick":"Max","look":Vector3i.ZERO})==OK,"host")
 	var a=client()
 	var b=client()
 	var c=client()
 	var d=client()
-	check(await until(func():return a.members.size()==5 and b.members.size()==5 and c.members.size()==5 and d.members.size()==5),"joined")
+	if not check(await until(func():return a.members.size()==5 and b.members.size()==5 and c.members.size()==5 and d.members.size()==5),"joined"):
+		print(reasons)
+		get_tree().quit(1)
+		return
 	check(await until(func():return a.pings.size()==5 and server.pings.size()==5 and b.synced),"latency displayed for all lobby members")
 	server.launch()
 	await until(func():return a.running and b.running and d.running)
-	var tea=net.places.seats[6]
-	place(a.me,tea.pos)
-	place(b.me,tea.pos)
+	var spot=net.places.seats[6]
+	place(a.me,spot.pos)
+	place(b.me,spot.pos)
 	a.social.send("seat",6)
-	check(await until(func():return b.social.taken("seat",6)),"reserved tea stool")
+	check(await until(func():return b.social.taken("seat",6)),"reserved bench spot")
 	b.social.send("seat",6)
 	await get_tree().create_timer(.15).timeout
 	check(not net.actions.has(b.me),"one sitter per slot")
 	place(b.me,net.places.seats[7].pos)
 	b.social.send("seat",7)
-	check(await until(func():return d.social.taken("seat",7)),"two sitters at table")
+	check(await until(func():return d.social.taken("seat",7)),"two occupied spots")
 	b.social.message.connect(func(id,line):messages.append([id,line]))
 	a.social.say("  Namaste!\n ")
 	a.social.say("duplicate")
 	await get_tree().create_timer(.12).timeout
 	check(messages==[[a.me,"Namaste!"]],"chat, sanitization and duplicate limit")
 	var late=client()
-	check(await until(func():return late.social.actions.size()==2),"late guest sees occupied table")
+	check(await until(func():return late.social.actions.size()==2),"late guest sees occupied spots")
 	a.social.send("stop")
 	b.social.send("stop")
 	await until(func():return net.actions.is_empty())
@@ -90,7 +96,12 @@ func run():
 		await get_tree().create_timer(.12).timeout
 		a.social.send("emote",index)
 		check(await until(func():return c.social.taken("emote",index)),"replicated "+net.EMOTES[index])
-		a.social.send("stop")
+		if index==5:
+			a.social.send("lie")
+			check(await until(func():return c.social.actions.get(a.me,{}).has("lie")),"replicated side recline")
+			a.social.send("rise")
+			check(await until(func():return not net.actions.has(a.me)),"ground rise")
+		else:a.social.send("stop")
 		await until(func():return net.actions.is_empty())
 	await delay()
 	place(a.me,Vector3(-.82,0,15))

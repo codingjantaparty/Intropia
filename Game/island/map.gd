@@ -26,8 +26,8 @@ static var builder:Node3D
 static func location(p:Vector3):
 	return Layout.location(p)
 
-static func normal(p:Vector3,r:float):
-	return Layout.collision_normal(p,r)
+static func normal(p:Vector3,r:float,use_height:bool=false):
+	return Layout.collision_normal(p,r,use_height)
 
 static func materials():
 	if facade:return

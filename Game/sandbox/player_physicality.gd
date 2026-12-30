@@ -85,7 +85,9 @@ func tick(dt):
 		var d=bus.damage[v]
 		if d.coast==Vector3.ZERO and v.position.distance_squared_to(g.pos)>bus.district_range_squared():continue
 		var velocity=Vector3.ZERO
-		if d.coast.length_squared()>.0001:
+		if v is RigidBody3D:
+			velocity=v.linear_velocity
+		elif d.coast.length_squared()>.0001:
 			velocity=d.coast
 			var next=v.position+velocity*dt
 			var contact=g.vehicle_contact(v,next,v.rotation.y)

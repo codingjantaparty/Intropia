@@ -58,7 +58,7 @@ func run():
 	guest.social.send("seat",7)
 	await wait_for(func():return net.actions.size()==2)
 	assert(net.taken("seat",6))
-	tap(KEY_T)
+	tap(KEY_Y)
 	assert(game.social.field.visible)
 	game.social.submit("Chai for two?")
 	await capture(13)
