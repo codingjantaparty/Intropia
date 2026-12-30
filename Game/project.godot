@@ -3,8 +3,10 @@ config_version=5
 config/name="Intropia"
 run/main_scene="res://net/start.tscn"
 config/features=PackedStringArray("4.5","GL Compatibility")
-boot_splash/bg_color=Color(0.068,0.05,0.12,1)
-boot_splash/show_image=false
+boot_splash/bg_color=Color(0.063,0.075,0.157,1)
+boot_splash/image="res://net/island_dusk.png"
+boot_splash/show_image=true
+boot_splash/fullsize=true
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=720

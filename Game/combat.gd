@@ -142,8 +142,8 @@ func begin(kind):
 	attack_yaw=atan2(-delta.x,-delta.z)
 	attack_pitch=clampf(atan2(delta.y,Vector2(delta.x,delta.z).length()),-0.73,0.47)
 
-func floor_y(_p):
-	return 0.
+func floor_y(p):
+	return preload("res://island/park_plan.gd").deck_y(Vector2(p.x,p.z))
 
 func solid(p,vehicles=game.fleet):
 	if not game.clear_at(p,0.04,true):return true

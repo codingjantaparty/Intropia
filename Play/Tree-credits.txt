@@ -1,0 +1,23 @@
+Nature Park trees
+
+Adapted for Intropia with reduced geometry, repacked materials, color grading and distance meshes.
+
+Realistic Jungle Tree (Avatar) by Garecra (https://sketchfab.com/Garecra)
+https://sketchfab.com/3d-models/realistic-jungle-tree-avatar-8d81758a26fe4e3b8b9f517503e8fa18
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+jungle.glb    711,124 source triangles, 11,190 near, 1,486 distant
+
+Big banyan tree 3d model free by iGauravRajput (https://sketchfab.com/iGauravRajput)
+https://sketchfab.com/3d-models/big-banyan-tree-3d-model-free-730023dc312a45668e0734bf6c66c265
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+banyan.glb    261,687 source triangles, 20,384 near, 2,068 distant
+
+Low poly big old tree 3d model free by iGauravRajput (https://sketchfab.com/iGauravRajput)
+https://sketchfab.com/3d-models/low-poly-big-old-tree-3d-model-free-0fa336169ce544cd9125cb8103cc228c
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+ember.glb    31,532 source triangles, 7,900 near, 1,280 distant
+
+Stylized Palm Tree by KrazzyElf (https://sketchfab.com/KrazzyElf)
+https://sketchfab.com/3d-models/stylized-palm-tree-22c3a3d3fb7146cfa22850fa31390e5d
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+palm.glb    376 source triangles, 368 near, 188 distant

@@ -53,7 +53,7 @@ func setup(city):
 	var ground=fixed("Asphalt",Transform3D.IDENTITY,Vehicle.ROAD)
 	box(ground,Vector3(700.0,1.0,700.0),Vector3(0.0,-0.5,0.0))
 
-	# Buildings, walls, fountain, waterfall cliff, amusement cores (layer 4).
+	# Buildings, walls, fountain, amusement cores (layer 4).
 	var world_solid=fixed("Scenery",Transform3D.IDENTITY,Vehicle.SOLID)
 	for rect in L._solids:
 		var c=rect.get_center()
@@ -87,46 +87,6 @@ func setup(city):
 	_add_segment_wall(shore_body,Vector2(dock.position.x,dock.position.y),Vector2(dock.position.x,dock.end.y),0.8,3.0)
 	_add_segment_wall(shore_body,Vector2(dock.end.x,dock.position.y),Vector2(dock.end.x,dock.end.y),0.8,3.0)
 	_add_segment_wall(shore_body,Vector2(dock.position.x,dock.end.y),Vector2(dock.end.x,dock.end.y),0.8,3.0)
-
-	# Nature Park lake perimeter walls (skipping the walkable wooden bridge).
-	var lake_body=fixed("LakeRim",Transform3D.IDENTITY,Vehicle.SOLID)
-	var l_center=Vector2(-118.0,-166.0)
-	var l_segs=64
-	var l_pts=[]
-	for i in l_segs:
-		var ang=float(i)/l_segs*TAU
-		var dir=Vector2(cos(ang),sin(ang))
-		var lo=0.0
-		var hi=80.0
-		for _j in 10:
-			var mid=(lo+hi)*0.5
-			if L.lake_sdf(l_center+dir*mid)<0.0:lo=mid
-			else:hi=mid
-		l_pts.append(l_center+dir*lo)
-	for i in l_segs:
-		var lp0:Vector2=l_pts[i]
-		var lp1:Vector2=l_pts[(i+1)%l_segs]
-		if ((lp0+lp1)*0.5).distance_squared_to(L.BRIDGE_CENTER)<64.0:continue
-		if lp0.distance_to(lp1)<18.0:_add_segment_wall(lake_body,lp0,lp1,1.0,3.0)
-	# Also fence the smaller upper-west pond lobe around (-224, -222).
-	var p_center=Vector2(-224.0,-222.0)
-	var p_segs=40
-	var p_pts=[]
-	for i in p_segs:
-		var ang=float(i)/p_segs*TAU
-		var dir=Vector2(cos(ang),sin(ang))
-		var lo=0.0
-		var hi=40.0
-		for _j in 10:
-			var mid=(lo+hi)*0.5
-			if L.lake_sdf(p_center+dir*mid)<0.0:lo=mid
-			else:hi=mid
-		p_pts.append(p_center+dir*lo)
-	for i in p_segs:
-		var pp0:Vector2=p_pts[i]
-		var pp1:Vector2=p_pts[(i+1)%p_segs]
-		if ((pp0+pp1)*0.5).distance_squared_to(L.BRIDGE_CENTER)<64.0:continue
-		if pp0.distance_to(pp1)<14.0:_add_segment_wall(lake_body,pp0,pp1,1.0,3.0)
 
 	# Street furniture & props (tables, chairs, benches, trees, lamps, fences, etc.)
 	rebuild_props()

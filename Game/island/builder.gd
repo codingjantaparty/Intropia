@@ -21,7 +21,7 @@ var coaster_train:Node3D
 var coaster_pts=[]
 var coaster_t=0.0
 var fountain_jets=[]
-var waterfall_sheets=[]
+var park=preload("res://island/nature_park.gd").new()
 var anim_time=0.0
 var plots=[]
 var built_plots={}
@@ -192,7 +192,7 @@ func _input(e):
 func _notice(msg:String):
 	if game.has_method("tell"):game.tell(msg)
 
-func build(host):
+func build(host,loading=null):
 	game=host
 	name="SocialIsland"
 	L.reset_props()
@@ -210,23 +210,31 @@ func build(host):
 	var k_shop=Kit.new(self); k_shop.node.name="ShopsCafes"
 	var k_relax=Kit.new(self); k_relax.node.name="RelaxZone"
 
+	if loading:await loading.stage(6.,"Building Spawn Plaza")
 	build_spawn_plaza(k_plaza)
-	build_nature_park(k_park,rng)
+	if loading:await loading.stage(9.,"Growing Nature Park")
+	await park.build(self,k_park,loading)
+	# Resume the island generator at the original post-park state so park
+	# density changes never reshuffle props in other districts.
+	rng.state=-6604453643748465938
+	if loading:await loading.stage(40.,"Building the amusement park")
 	build_amusement_park(k_amuse,rng)
+	if loading:await loading.stage(45.,"Building the neighborhood")
 	build_housing(k_house,rng)
+	if loading:await loading.stage(51.,"Preparing the waterfront")
 	build_nightclub(k_club,rng)
 	build_pool_resort(k_pool,rng)
+	if loading:await loading.stage(56.,"Opening shops and cafés")
 	build_shops(k_shop,rng)
 	build_relax_zone(k_relax,rng)
+	if loading:await loading.stage(62.,"Connecting the streets")
 	build_roads_and_coast(k_env,rng)
 	build_walkway_detail(k_env,rng)
 	game.hangouts.reserve_gardens(plots.size())
 
+	if loading:await loading.stage(68.,"Preparing island scenery")
 	for kit in [k_env,k_plaza,k_park,k_amuse,k_house,k_club,k_pool,k_shop,k_relax]:
 		kit.finish()
-		for child in kit.node.get_children():
-			if child is MultiMeshInstance3D:
-				child.visibility_range_end=0.0
 
 # --- Procedural textures for crisp hero landmarks & realistic house facades ---
 func disco_texture():
@@ -418,9 +426,9 @@ func trail_bench(k,p,yaw,wood="a86c3e",metal="2a323b"):
 				bench(k,q.x,q.y,yaw,wood,metal)
 				return
 
-func bench(k,x,z,yaw,wood="a86c3e",metal="2a323b"):
-	k.frame=Transform3D(Basis(Vector3.UP,yaw),Vector3(x,0,z))
-	_solid_box(k,0.0,0.0,1.20,0.29,0.90)
+func bench(k,x,z,yaw,wood="a86c3e",metal="2a323b",floor_height=0.):
+	k.frame=Transform3D(Basis(Vector3.UP,yaw),Vector3(x,floor_height,z))
+	_solid_box(k,0.0,0.0,1.20,0.29,0.90+floor_height)
 	for slot in [-.61,0.,.61]:game.hangouts.add("Bench",k.frame,Vector3(slot,.47,-.045))
 	for s in [-0.98,0.98]:
 		k.put(s,0.22,0,0.12,0.44,0.56,metal)
@@ -503,6 +511,9 @@ func lit_bollard(k,x,z,col="ffe7a8"):
 	k.put(x,0.86,z,0.30,0.24,0.30,col,"lit")
 
 func rock(k,x,z,s=2.0,col="7f7e78"):
+	if x< -12. and z< -34.:
+		park.coast_rock(k,x,z,s)
+		return
 	_solid_circle(k,x,z,s*0.66,s*0.66)
 	_solid_circle(k,x+s*0.48,z-s*0.32,s*0.44,s*0.45)
 	_solid_circle(k,x-s*0.42,z+s*0.30,s*0.37,s*0.36)
@@ -661,126 +672,6 @@ func build_spawn_plaza(k):
 	k.put(0,1.75,0.94,3.4,1.1,0.12,"5f9fc4")
 	k.put(0,2.15,0.96,3.6,0.34,0.14,"f2e6c9")
 	k.frame=Transform3D.IDENTITY
-
-# --- 2. NW Nature Park ---
-func build_nature_park(k,rng):
-	# Terraced rocky waterfall cliff with moss caps
-	k.put(-258,7.2,-256,36.0,14.5,32.0,"6e6a62","orb")
-	k.put(-242,4.6,-242,22.0,9.4,20.0,"7f7c73","orb")
-	k.put(-268,10.0,-248,20.0,20.0,20.0,"625f58","orb")
-	k.put(-254,14.2,-254,24.0,3.2,22.0,"498c3a","orb")
-	k.put(-244,9.2,-244,14.0,2.2,14.0,"4f9440","orb")
-	for i in 3:
-		var wf=MeshInstance3D.new()
-		var pm=BoxMesh.new(); pm.size=Vector3(3.4,12.0,0.7)
-		var wm=StandardMaterial3D.new()
-		wm.albedo_color=Color(0.58,0.90,1.0,0.85)
-		wm.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-		wm.emission_enabled=true; wm.emission=Color("72d9ff"); wm.emission_energy_multiplier=0.55
-		pm.material=wm; wf.mesh=pm
-		wf.position=Vector3(-242+i*3.0,5.2,-240-i*2.0)
-		wf.rotation.y=0.72
-		wf.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(wf)
-		waterfall_sheets.append(wf)
-	# Foaming plunge mist & riverside boulders
-	for i in 9:
-		var a=i*TAU/9.0
-		rock(k,-233+cos(a)*14.0,-233+sin(a)*12.0,rng.randf_range(1.6,3.2))
-	# Decorative lily pads floating gently on the irregular lake
-	for pt in [Vector2(-108,-160),Vector2(-128,-172),Vector2(-148,-148),Vector2(-98,-142),Vector2(-120,-156)]:
-		k.put(pt.x,0.06,pt.y,2.2,0.06,2.2,"4fa64a","round")
-		k.put(pt.x+0.3,0.12,pt.y,0.45,0.22,0.45,"f79ec0","orb")
-
-	# Real arched wooden bridge with stone abutments & curved handrails
-	k.frame=Transform3D(Basis(Vector3.UP,L.BRIDGE_ANGLE),Vector3(L.BRIDGE_CENTER.x,0,L.BRIDGE_CENTER.y))
-	for sx in [-9.2,9.2]:
-		k.put(sx,0.45,0,2.2,1.1,7.6,"969084")
-	for i in range(-9,10):
-		var t=float(i)/9.0
-		var ay=0.55+(1.0-t*t)*0.95
-		k.put(i*0.98,ay,0,0.92,0.18,6.8,"b88454" if i%2 else "9c6d42")
-		if abs(i)%3==0:
-			for sz in [-3.1,3.1]:
-				k.put(i*0.98,ay+0.68,sz,0.22,1.35,0.22,"5c3c22")
-	for sz in [-3.1,3.1]:
-		for i in range(-9,9):
-			var t0=float(i)/9.0; var t1=float(i+1)/9.0
-			var y0=1.22+(1.0-t0*t0)*0.95; var y1=1.22+(1.0-t1*t1)*0.95
-			k.bar(Vector3(i*0.98,y0,sz),Vector3((i+1)*0.98,y1,sz),0.10,"6e4a2b")
-	k.frame=Transform3D.IDENTITY
-
-	# Detailed Octagonal Wooden Gazebo with steps, knee braces, shingled roof & finial
-	var gx=-68.0; var gz=-128.0
-	k.put(gx,0.18,gz,14.2,0.36,14.2,"a67a50","round")
-	k.put(gx,0.46,gz,12.8,0.42,12.8,"ba8e60","round")
-	for i in 8:
-		var a=i*TAU/8.0
-		var px=gx+cos(a)*5.5; var pz=gz+sin(a)*5.5
-		_solid_circle(k,px,pz,0.18,4.6)
-		k.put(px,2.5,pz,0.36,4.2,0.36,"664024","round")
-		# Decorative diagonal knee braces
-		k.bar(Vector3(px,3.6,pz),Vector3(gx+cos(a)*4.1,4.55,gz+sin(a)*4.1),0.14,"7a4f2c")
-		if i%2==0:
-			var a2=(i+1)*TAU/8.0
-			k.bar(Vector3(px,1.25,pz),Vector3(gx+cos(a2)*5.5,1.25,gz+sin(a2)*5.5),0.12,"7a4f2c")
-	k.put(gx,4.65,gz,13.8,0.46,13.8,"754528","round")
-	k.put(gx,5.85,gz,14.8,2.2,14.8,"a85832","cap")
-	k.put(gx,7.15,gz,8.8,1.6,8.8,"b8683e","cap")
-	k.put(gx,8.35,gz,0.75,0.95,0.75,"d8b46d","orb")
-	k.put(gx,4.15,gz,0.85,0.55,0.85,"ffe4a0","lamp")
-	for i in 4:
-		var a=i*TAU/4.0
-		bench(k,gx+cos(a)*3.4,gz+sin(a)*3.4,atan2(-cos(a),-sin(a)),"a86d3f","543822")
-
-	# Park seating & flowers
-	bench(k,-112,-130,0.0)
-	bench(k,-146,-126,0.4)
-	bench(k,-178,-160,1.2)
-	bench(k,-92,-196,2.8)
-	bench(k,-150,-214,3.1)
-	picnic_table(k,-60,-188,0.2)
-	picnic_table(k,-196,-94,-0.3)
-	picnic_table(k,-232,-112,0.4)
-	# Romantic two-seat spots and tucked-away benches along the quieter trails.
-	for pt in [Vector2(-96,-124),Vector2(-132,-138),Vector2(-166,-142),Vector2(-200,-186),Vector2(-124,-206)]:
-		bench(k,pt.x,pt.y,0.7,"a86d3f","543822")
-	for pt2 in [Vector2(-232,-232),Vector2(-170,-152),Vector2(-88,-160)]:
-		litter_bin(k,pt2.x,pt2.y,"4b5a44")
-	# Traceable stepping path from the gazebo to the waterfall overlook.
-	for i in 8:
-		var t=float(i)/7.0
-		var sx=lerpf(-70.0,-228.0,t); var sz=lerpf(-146.0,-226.0,t)
-		k.put(sx,0.10,sz,2.6,0.16,2.2,"cbb38a","round")
-	flowerbed(k,-68,-112,5.0,2.4,"f78fb3","ffdd66")
-	flowerbed(k,-126,-116,4.2,2.2,"70e0a8","ffdd66")
-
-	# Lush multi-cluster forest across NW Nature Park
-	var placed=0
-	for _try in 420:
-		if placed>=92:break
-		var tx=rng.randf_range(-276.0,-22.0)
-		var tz=rng.randf_range(-272.0,-46.0)
-		var p=Vector2(tx,tz)
-		if L.island_sdf(p)>-10.0:continue
-		if L.in_lake(p) or p.distance_to(L.BRIDGE_CENTER)<14.0:continue
-		if p.distance_to(Vector2(gx,gz))<13.0 or p.distance_to(Vector2(-252,-250))<26.0:continue
-		if p.distance_to(Vector2(-60,-188))<6.0 or p.distance_to(Vector2(-196,-94))<6.0:continue
-		var near_road=false
-		for r in L.ROADS:
-			if L.dist_to_segment(p,r[0],r[1])<r[2]+6.5:near_road=true; break
-		if near_road:continue
-		var near_trail=false
-		for tr in L.TRAILS:
-			if L.dist_to_segment(p,tr[0],tr[1])<5.2:near_trail=true; break
-		if near_trail:continue
-		var style=0 if placed%3!=0 else 1
-		var gcol=["3c8734","4a9c3d","2f7530","62a842","f2a3be" if placed%14==0 else "429139"][placed%5]
-		if placed%14==0:style=2
-		tree(k,tx,tz,rng.randf_range(7.0,12.8),gcol,"694a2e",style)
-		if placed%2==0:bush(k,tx+rng.randf_range(-3.0,3.0),tz+rng.randf_range(-3.0,3.0),rng.randf_range(0.95,1.55))
-		if placed%6==0:rock(k,tx+rng.randf_range(-4.0,4.0),tz+rng.randf_range(-4.0,4.0),rng.randf_range(0.9,1.8))
-		placed+=1
 
 # --- 3. NE Amusement Park ---
 func build_amusement_park(k,rng):
@@ -1409,7 +1300,7 @@ func build_roads_and_coast(k,rng):
 	for i in 64:
 		var ang=float(i)/64.0*TAU
 		var dir=Vector2(cos(ang),sin(ang))
-		var lo=220.0; var hi=310.0
+		var lo=220.0; var hi=440.0 if dir.x<0. and dir.y<0. else 310.0
 		for _j in 10:
 			var mid=(lo+hi)*0.5
 			if L.island_sdf(dir*mid)<0.0:lo=mid
@@ -1422,7 +1313,10 @@ func build_roads_and_coast(k,rng):
 			rock(k,edge.x,edge.y,rng.randf_range(1.6,3.4),"88847d" if edge.y<190 else "c9bc9d")
 		else:
 			if edge.y>160.0:palm(k,edge.x*0.97,edge.y*0.97,rng.randf_range(7.2,9.8))
-			else:tree(k,edge.x*0.96,edge.y*0.96,rng.randf_range(7.2,10.8),"44913d","66482d",i%2)
+			else:
+				var h=rng.randf_range(7.2,10.8)
+				if edge.x>=0. or edge.y>=-80.:
+					tree(k,edge.x*0.96,edge.y*0.96,h,"44913d","66482d",i%2)
 
 	# --- Promenade furniture: benches, bins and parasols along the south/east coast.
 	for i in 64:
@@ -1473,7 +1367,7 @@ func build_roads_and_coast(k,rng):
 	for i in 24:
 		var ang=PI+float(i)/24.0*PI
 		var dir=Vector2(cos(ang),sin(ang))
-		var lo=220.0; var hi=310.0
+		var lo=220.0; var hi=440.0 if dir.x<0. and dir.y<0. else 310.0
 		for _j in 10:
 			var mid=(lo+hi)*0.5
 			if L.island_sdf(dir*mid)<0.0:lo=mid
@@ -1483,7 +1377,9 @@ func build_roads_and_coast(k,rng):
 		if i%2==0:
 			rock(k,p2.x,p2.y,rng.randf_range(1.2,2.4),"8f887e")
 		else:
-			bush(k,p2.x,p2.y,rng.randf_range(1.0,1.5),"3f7f38")
+			var scale_factor=rng.randf_range(1.0,1.5)
+			if p2.x< -12. and p2.y< -34.:park.coast_grass(k,p2.x,p2.y,scale_factor)
+			else:bush(k,p2.x,p2.y,scale_factor,"3f7f38")
 
 # Stage D: pedestrian-path furniture spread evenly along every walking trail.
 func build_walkway_detail(k,rng):
@@ -1548,5 +1444,3 @@ func _process(dt):
 		eq_bars[i].scale.y=0.35+0.75*absf(sin(anim_time*4.8+i*0.85))
 	for i in fountain_jets.size():
 		fountain_jets[i].scale.y=0.92+0.10*sin(anim_time*6.0+i)
-	for i in waterfall_sheets.size():
-		waterfall_sheets[i].scale.x=0.94+0.08*sin(anim_time*4.5+i*1.7)

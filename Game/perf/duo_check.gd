@@ -4,7 +4,7 @@ var host_side=false
 var passed=false
 
 func _ready():
-	super._ready()
+	await super._ready()
 	host_side=OS.get_cmdline_user_args().has("host-test")
 	check_session.call_deferred()
 	get_tree().create_timer(38).timeout.connect(func():get_tree().quit(1))

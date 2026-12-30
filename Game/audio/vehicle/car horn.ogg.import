@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://fwuwtjb8em58"
+path="res://.godot/imported/car horn.ogg-3cb9c73622ab489ba8af472bf3e150dd.oggvorbisstr"
+
+[deps]
+
+source_file="res://audio/vehicle/car horn.ogg"
+dest_files=["res://.godot/imported/car horn.ogg-3cb9c73622ab489ba8af472bf3e150dd.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

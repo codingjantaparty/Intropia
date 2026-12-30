@@ -44,20 +44,8 @@ const ROADS=[
 	[Vector2(118,108),Vector2(280,108),7.5],  # Nightclub lower street
 ]
 
-# Walking trails inside Nature Park & along coast
+# Trails outside Nature Park. The park has its own curved network in park_plan.gd.
 const TRAILS=[
-	[Vector2(-28,-22),Vector2(-68,-128)],
-	[Vector2(-68,-128),Vector2(-108,-112)],
-	[Vector2(-108,-112),Vector2(-156,-132)],
-	[Vector2(-156,-132),Vector2(-190,-172)],
-	[Vector2(-190,-172),Vector2(-224,-214)],
-	[Vector2(-224,-214),Vector2(-248,-238)],
-	[Vector2(-68,-128),Vector2(-68,-212)],
-	[Vector2(-68,-212),Vector2(-118,-238)],
-	[Vector2(-118,-238),Vector2(-180,-228)],
-	[Vector2(-180,-228),Vector2(-224,-214)],
-	[Vector2(-156,-132),Vector2(-176,-84)],
-	[Vector2(-176,-84),Vector2(-242,-92)],
 	[Vector2(28,-22),Vector2(78,-84)],
 	[Vector2(78,-84),Vector2(142,-96)],
 	[Vector2(142,-96),Vector2(226,-156)],
@@ -65,19 +53,6 @@ const TRAILS=[
 	[Vector2(118,258),Vector2(180,258)],
 	[Vector2(180,258),Vector2(268,242)],
 ]
-
-# Irregular Nature Park lake lobes: [center, rx, rz]
-const LAKE_LOBES=[
-	[Vector2(-116,-168),32.0,24.0],
-	[Vector2(-146,-152),22.0,18.0],
-	[Vector2(-94,-146),18.0,14.0],
-	[Vector2(-216,-222),19.0,14.0],
-	[Vector2(-236,-238),15.0,12.0],
-]
-
-# Nature Park wooden bridge over the stream/pond
-const BRIDGE_CENTER=Vector2(-224,-226)
-const BRIDGE_ANGLE=0.68
 
 # Swimming Pool lobes (SW Resort)
 const POOL_LOBES=[
@@ -235,25 +210,6 @@ static func pool_sdf(p:Vector2)->float:
 			best=lerpf(d,best,h)-k*h*(1.0-h)
 	return best
 
-static func lake_sdf(p:Vector2)->float:
-	var best=999.0
-	for l in LAKE_LOBES:
-		var r=Vector2(l[1],l[2])
-		var q=(p-l[0])/r
-		var d=(q.length()-1.0)*minf(r.x,r.y)
-		if best>900.0:best=d
-		else:
-			var k=8.0
-			var h=clampf(0.5+0.5*(d-best)/k,0.0,1.0)
-			best=lerpf(d,best,h)-k*h*(1.0-h)
-	return best
-
-static func in_lake(p:Vector2):
-	# Keep wooden bridge walkable across the pond neck!
-	if p.distance_squared_to(BRIDGE_CENTER)<52.0:
-		return false
-	return lake_sdf(p)<0.0
-
 static func in_pool(p:Vector2):
 	return pool_sdf(p)<0.0
 
@@ -282,8 +238,6 @@ static func ensure_collision():
 	_circles.clear()
 	# Central fountain basin
 	_circles.append([Vector2(0,0),FOUNTAIN_R+0.3])
-	# Waterfall rock cliff (NW)
-	_circles.append([Vector2(-254,-252),18.0])
 	# Amusement park main solid cores
 	_circles.append([Vector2(142,-96),4.0])    # Carousel center column
 	_circles.append([Vector2(58,-132),3.5])    # Swing tower mast
@@ -350,19 +304,6 @@ static func collision_normal(p:Vector3,r:float,use_height:bool=false):
 		return Vector3.LEFT
 	elif at.y>DOCK_RECT.end.y-r:
 		return Vector3.FORWARD
-	# Prevent walking into deep Nature Park lake (except over wooden bridge).
-	if in_lake(at):
-		var best=Vector2.ZERO
-		var best_d=999.0
-		for l in LAKE_LOBES:
-			var rel=at-l[0]
-			var norm=rel.normalized()
-			var edge=l[0]+norm*Vector2(l[1],l[2])
-			var d=at.distance_to(edge)
-			if d<best_d:
-				best_d=d
-				best=norm if not norm.is_zero_approx() else Vector2.RIGHT
-		return Vector3(best.x,0,best.y)
 	# Solid building/prop rectangles
 	for rect in _solids:
 		var c=rect.get_center()

@@ -218,7 +218,7 @@ func check():
 		assert(d.zone_hp.min()==100.0 and d.fire_countdown==0.0 and d.fire==0.0 and not d.wreck)
 	print("PASS mass-ratio exchange (Taxi 1350 kg -> Kamraz 1100 kg) with intact structure")
 
-	# --- 4. Island furniture, building, lake & shore collision check + pool drag check ---
+	# --- 4. Island furniture, building & shore collision check + pool drag check ---
 	# Pick the first cafe_table and approach straight inward from the open plaza gap.
 	var cafe_a=PI/8.0+0.28
 	var cafe_p=Vector3(cos(cafe_a)*19.4,0,sin(cafe_a)*19.4)

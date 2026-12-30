@@ -329,6 +329,8 @@ func update(dt):
 			tag.pixel_size=clampf(tag.position.distance_to(g.cam.global_position)*.00068,.0012,.012)
 			shade.hide()
 		else:
+			if a.kind=="seat" and net.places.get_seat(a.index):
+				a.pos.y=net.places.seats[a.index].pos.y
 			h.transform=Transform3D(Basis(Vector3.UP,a.yaw),a.pos)
 			var height=2.04
 			if a.kind=="seat":height=1.73

@@ -256,7 +256,7 @@ func _integrate_forces(state):
 			tire_force(state,wheel,flags,angle,power,brake,coast_brake,dmg.grip)
 		visual_wheel(wheel,flags,angle,dt)
 	state.apply_central_force(-velocity*velocity.length()*drive.drag)
-	# Soft hydrodynamic drag inside the swimming pool (shore & lake have solid perimeter walls).
+	# Soft hydrodynamic drag inside the swimming pool (the shore has solid perimeter walls).
 	var p2=Vector2(pose.origin.x,pose.origin.z)
 	if IslandLayout.in_pool(p2):
 		var wdepth=IslandLayout.water_depth(p2)

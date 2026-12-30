@@ -1,6 +1,5 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, diffuse_lambert, specular_schlick_ggx;
-uniform int water_kind = 0; // 0 = swimming pool, 1 = natural lake
 varying vec2 wp;
 
 // Exact lobe definitions matching Layout.gd
@@ -20,24 +19,6 @@ float pool_sdf(vec2 p) {
 	return b;
 }
 
-float smin_k(float a, float b, float k) {
-	float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
-	return mix(b, a, h) - k * h * (1.0 - h);
-}
-
-float lake_sdf(vec2 p) {
-	float d0 = (length((p - vec2(-116.0, -168.0)) / vec2(32.0, 24.0)) - 1.0) * 24.0;
-	float d1 = (length((p - vec2(-146.0, -152.0)) / vec2(22.0, 18.0)) - 1.0) * 18.0;
-	float d2 = (length((p - vec2(-94.0, -146.0)) / vec2(18.0, 14.0)) - 1.0) * 14.0;
-	float d3 = (length((p - vec2(-216.0, -222.0)) / vec2(19.0, 14.0)) - 1.0) * 14.0;
-	float d4 = (length((p - vec2(-236.0, -238.0)) / vec2(15.0, 12.0)) - 1.0) * 12.0;
-	float b = smin_k(d0, d1, 8.0);
-	b = smin_k(b, d2, 8.0);
-	b = smin_k(b, d3, 8.0);
-	b = smin_k(b, d4, 8.0);
-	return b;
-}
-
 float ripple_h(vec2 p, float t) {
 	return sin(p.x * 0.55 + t * 1.9) * cos(p.y * 0.52 - t * 1.5) * 0.025
 		+ sin((p.x - p.y) * 0.92 + t * 2.4) * 0.012;
@@ -49,7 +30,7 @@ void vertex() {
 }
 
 void fragment() {
-	float sd = (water_kind == 0) ? pool_sdf(wp) : lake_sdf(wp);
+	float sd = pool_sdf(wp);
 	if (sd > 0.0) {
 		discard;
 	}
@@ -67,28 +48,15 @@ void fragment() {
 	float caustic = smoothstep(0.62, 0.98, 1.0 - abs(w_a + w_b) * 0.52) * (0.55 + 0.45 * w_c);
 	float edge_foam = 1.0 - smoothstep(0.0, 1.5, -sd);
 
-	if (water_kind == 0) {
-		// Crystal-clear sparkling tropical swimming pool
-		vec3 shallow_c = vec3(0.20, 0.82, 0.96);
-		vec3 deep_c = vec3(0.07, 0.54, 0.88);
-		vec3 col = mix(shallow_c, deep_c, depth_t);
-		col += vec3(0.18, 0.28, 0.30) * caustic * 0.48;
-		col = mix(col, vec3(0.92, 0.98, 1.0), edge_foam * 0.52);
-		ALBEDO = col;
-		ALPHA = mix(0.68, 0.84, depth_t);
-		ROUGHNESS = 0.08;
-		SPECULAR = 0.82;
-	} else {
-		// Clear emerald-cerulean natural park lake (zero internal seams!)
-		vec3 shallow_c = vec3(0.16, 0.62, 0.72);
-		vec3 deep_c = vec3(0.06, 0.36, 0.58);
-		vec3 col = mix(shallow_c, deep_c, depth_t);
-		col += vec3(0.10, 0.16, 0.18) * caustic * 0.28;
-		col = mix(col, vec3(0.84, 0.94, 0.94), edge_foam * 0.38);
-		ALBEDO = col;
-		ALPHA = mix(0.72, 0.88, depth_t);
-		ROUGHNESS = 0.14;
-		SPECULAR = 0.72;
-	}
+	// Crystal-clear sparkling tropical swimming pool
+	vec3 shallow_c = vec3(0.20, 0.82, 0.96);
+	vec3 deep_c = vec3(0.07, 0.54, 0.88);
+	vec3 col = mix(shallow_c, deep_c, depth_t);
+	col += vec3(0.18, 0.28, 0.30) * caustic * 0.48;
+	col = mix(col, vec3(0.92, 0.98, 1.0), edge_foam * 0.52);
+	ALBEDO = col;
+	ALPHA = mix(0.68, 0.84, depth_t);
+	ROUGHNESS = 0.08;
+	SPECULAR = 0.82;
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 }

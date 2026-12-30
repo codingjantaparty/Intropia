@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_schlick_ggx;
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D grove_shade : filter_linear, repeat_disable;
 uniform float map_span = 640.0;
 varying vec2 wp;
 
@@ -279,6 +280,10 @@ void fragment() {
 		float wet = smoothstep(-3.5, 0.5, sd);
 		col = mix(col, col * 0.72, wet * 0.55);
 		rough = mix(rough, 0.35, wet * 0.5);
+	}
+	if (wp.x < 0.0 && wp.y < 0.0) {
+		float shade = texture(grove_shade, wp / 300.0 + 1.0).r;
+		col *= 1.0 - shade * vec3(0.50, 0.42, 0.45);
 	}
 	ALBEDO = clamp(col, vec3(0.0), vec3(1.0));
 	ROUGHNESS = rough;

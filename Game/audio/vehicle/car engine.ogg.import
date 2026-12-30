@@ -1,0 +1,19 @@
+[remap]
+
+importer="oggvorbisstr"
+type="AudioStreamOggVorbis"
+uid="uid://c2ad3cnrc8dgn"
+path="res://.godot/imported/car engine.ogg-70ce5e1fcfa60be8508b84e756510ba0.oggvorbisstr"
+
+[deps]
+
+source_file="res://audio/vehicle/car engine.ogg"
+dest_files=["res://.godot/imported/car engine.ogg-70ce5e1fcfa60be8508b84e756510ba0.oggvorbisstr"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

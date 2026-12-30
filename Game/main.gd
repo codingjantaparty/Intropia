@@ -50,8 +50,29 @@ var notice_time=0.0
 var elapsed=0.0
 var sound=true
 var shoes=AudioStreamPlayer.new()
+var jump_fx=AudioStreamPlayer.new()
+var walk_pool:AudioStreamRandomizer
+var run_pool:AudioStreamRandomizer
+var jump_pool:AudioStreamRandomizer
+var land_pool:AudioStreamRandomizer
+var grass_walk_pool:AudioStreamRandomizer
+var grass_run_pool:AudioStreamRandomizer
+var grass_jump_pool:AudioStreamRandomizer
+var grass_land_pool:AudioStreamRandomizer
+var _ground_img:Image
 var engine=AudioStreamPlayer.new()
+var engine_start_fx=AudioStreamPlayer.new()
+var door_fx=AudioStreamPlayer.new()
 var horn=AudioStreamPlayer.new()
+var car_enter_stream:AudioStream
+var car_exit_stream:AudioStream
+var car_latch_stream:AudioStream
+var car_slam_stream:AudioStream
+var engine_start_stream:AudioStream
+var engine_ramp=1.0
+var engine_pitch_cur=0.8
+const CarEntry=preload("res://car_entry.gd")
+var car_entry=CarEntry.new()
 var roll=0.0
 var lean=0.0
 var bounce=0.0
@@ -83,7 +104,14 @@ var hangouts=preload("res://net/hangouts.gd").new()
 var city=preload("res://sandbox/world_event_bus.gd").new()
 var combat=preload("res://combat.gd").new()
 
+# Standalone scenes and capture tools keep synchronous setup. Interactive
+# sessions enter the tree with processing disabled until setup completes.
+var staged=false
+
 func _ready():
+	if not staged:setup()
+
+func setup(loading=null):
 	seed(56)
 	var args=OS.get_cmdline_user_args()
 	reel=args.has("motion-demo")
@@ -116,7 +144,9 @@ func _ready():
 	sun.shadow_opacity=0.76
 	set_quality(1)
 	add_child(district)
-	district.setup(self)
+	if loading:await loading.stage(3.,"Preparing the coastline")
+	await district.setup(self,loading)
+	if loading:await loading.stage(75.,"Preparing your character")
 	player=preload("res://hero.gd").new(character)
 	add_child(player)
 	car=Actors.car(self)
@@ -127,28 +157,73 @@ func _ready():
 		Avatar.apply(seated_player,look)
 	shadow=shade(self,0.49,0.33)
 	shade(car,1.22,2.25)
+	if loading:await loading.stage(81.,"Preparing vehicles")
 	setup_fleet()
+	if loading:await loading.stage(84.,"Preparing island lighting")
 	cycle.setup(self)
 	add_child(combat)
 	combat.setup(self)
 	add_child(city)
-	hud.game=self
-	add_child(hud)
-	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(engine)
+	add_child(engine_start_fx)
+	add_child(door_fx)
 	add_child(horn)
 	add_child(shoes)
-	shoes.stream=footfall()
-	engine.stream=tone(false)
-	horn.stream=tone(true)
+	add_child(jump_fx)
+	if loading:await loading.stage(86.,"Preparing sound")
+	var g_tex:Texture2D=preload("res://island/ground.png")
+	_ground_img=g_tex.get_image()
+	if _ground_img and _ground_img.is_compressed():_ground_img.decompress()
+	walk_pool=load_foley_pool("walk",8,1.035,0.8)
+	run_pool=load_foley_pool("run",6,1.04,0.9)
+	jump_pool=load_foley_pool("jump",2,1.04,0.5)
+	land_pool=load_foley_pool("land",3,1.04,0.6)
+	grass_walk_pool=load_foley_pool("grass_walk",8,1.04,0.8)
+	grass_run_pool=load_foley_pool("grass_run",6,1.045,0.9)
+	grass_jump_pool=load_foley_pool("grass_jump",2,1.04,0.5)
+	grass_land_pool=load_foley_pool("grass_land",3,1.04,0.6)
+	shoes.stream=walk_pool if walk_pool.streams_count>0 else footfall()
+	if ResourceLoader.exists("res://audio/vehicle/engine_loop.wav"):
+		var eng_s=load("res://audio/vehicle/engine_loop.wav")
+		if eng_s is AudioStreamWAV:
+			eng_s=eng_s.duplicate()
+			eng_s.loop_mode=AudioStreamWAV.LOOP_FORWARD
+			eng_s.loop_begin=0
+			if eng_s.loop_end<=0 and eng_s.mix_rate>0:
+				eng_s.loop_end=int(round(eng_s.get_length()*eng_s.mix_rate))
+		engine.stream=eng_s if eng_s else tone(false)
+	else:
+		engine.stream=tone(false)
+	if ResourceLoader.exists("res://audio/vehicle/car_start.wav"):
+		engine_start_stream=load("res://audio/vehicle/car_start.wav")
+	if ResourceLoader.exists("res://audio/vehicle/car_enter.wav"):
+		car_enter_stream=load("res://audio/vehicle/car_enter.wav")
+	if ResourceLoader.exists("res://audio/vehicle/car_exit.wav"):
+		car_exit_stream=load("res://audio/vehicle/car_exit.wav")
+	if ResourceLoader.exists("res://audio/vehicle/car_latch.wav"):
+		car_latch_stream=load("res://audio/vehicle/car_latch.wav")
+	if ResourceLoader.exists("res://audio/vehicle/car_slam.wav"):
+		car_slam_stream=load("res://audio/vehicle/car_slam.wav")
+	if ResourceLoader.exists("res://audio/vehicle/car_horn.wav"):
+		horn.stream=load("res://audio/vehicle/car_horn.wav")
+		horn.volume_db=-5.5
+	else:
+		horn.stream=tone(true)
 	if not has_node("Walkways"):
 		var region=NavigationRegion3D.new()
 		region.name="Walkways"
 		region.navigation_mesh=preload("res://navigation/walkways.res")
 		add_child(region)
+	if loading:await loading.stage(89.,"Setting up physics")
 	city.setup(self)
+	hud.game=self
+	add_child(hud)
+	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	engine.volume_db=-32
-	
+	if loading:
+		await loading.stage(97.,"Finding your starting point")
+		if room and not room.running:return
+
 	reset()
 	if OS.get_cmdline_user_args().has("noon"):cycle.hours=12
 	if args.has("night"):cycle.hours=21
@@ -197,7 +272,45 @@ func shade(parent,w,d):
 	parent.add_child(blob)
 	return blob
 
-# A low heel impact and short filtered scuff share one small mono sample.
+func load_foley_pool(prefix:String,count:int,pitch_var:float,vol_var:float)->AudioStreamRandomizer:
+	var pool=AudioStreamRandomizer.new()
+	pool.playback_mode=AudioStreamRandomizer.PLAYBACK_RANDOM_NO_REPEATS
+	pool.random_pitch=pitch_var
+	pool.random_volume_offset_db=vol_var
+	for i in range(1,count+1):
+		var path="res://audio/character/%s_%02d.wav"%[prefix,i]
+		if ResourceLoader.exists(path):
+			var stream=load(path)
+			if stream:pool.add_stream(-1,stream)
+	return pool
+
+func _road_union_sdf(p:Vector2)->float:
+	var pr=p.length()
+	var r_mid=(IslandLayout.RING_IN+IslandLayout.RING_OUT)*0.5
+	var r_hw=(IslandLayout.RING_OUT-IslandLayout.RING_IN)*0.5
+	var d_ring=absf(pr-r_mid)-r_hw
+	var d_segs=999.0
+	for r in IslandLayout.ROADS:
+		var ab:Vector2=r[1]-r[0]
+		var t=clampf((p-r[0]).dot(ab)/ab.length_squared(),0.0,1.0)
+		var dr=p.distance_to(r[0]+ab*t)-r[2]
+		if dr<d_segs:d_segs=dr
+	var h=clampf(0.5+0.5*(d_segs-d_ring)/1.5,0.0,1.0)
+	return lerpf(d_segs,d_ring,h)-1.5*h*(1.0-h)
+
+func is_grass_at(p:Vector3)->bool:
+	if ground>0.25 or water_depth>0.08 or _ground_img==null:return false
+	var p2=Vector2(p.x,p.z)
+	if IslandLayout.island_sdf(p2)>-14.0 or IslandLayout.water_depth(p2)>0.08:return false
+	if _road_union_sdf(p2)<3.4:return false
+	var w=_ground_img.get_width()
+	var h=_ground_img.get_height()
+	var px=clampi(int((p.x/IslandLayout.MAP_SPAN+0.5)*w),0,w-1)
+	var py=clampi(int((p.z/IslandLayout.MAP_SPAN+0.5)*h),0,h-1)
+	var c=_ground_img.get_pixel(px,py)
+	return c.g>c.r*1.12 and c.g>c.b*1.18
+
+# Fallback synthesized footstep if character WAV assets are absent.
 func footfall():
 	var clip=AudioStreamWAV.new()
 	clip.format=AudioStreamWAV.FORMAT_16_BITS
@@ -238,7 +351,13 @@ func reset():
 	rest_focus=0.0
 	combat.reset_player()
 	engine.stop()
+	engine_start_fx.stop()
+	door_fx.stop()
 	shoes.stop()
+	jump_fx.stop()
+	car_entry.cancel(self)
+	engine_ramp=1.0
+	engine_pitch_cur=0.8
 	driving=false
 	reverse_gear=false
 	kinematic_handbrake_latched=false
@@ -337,6 +456,8 @@ func pause_game(flag):
 	combat.aiming=false
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if flag else Input.MOUSE_MODE_CAPTURED
 	engine.stream_paused=paused
+	engine_start_fx.stream_paused=paused
+	door_fx.stream_paused=paused
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not test and not screenshot:
@@ -352,7 +473,10 @@ func toggle_studio():
 		studio=null
 		hud.show()
 		engine.stream_paused=false
+		engine_start_fx.stream_paused=false
+		door_fx.stream_paused=false
 	else:
+		car_entry.cancel(self)
 		sun.rotation_degrees=Vector3(-33,-39,0)
 		sun.light_color=Color("ffdeac")
 		studio=preload("res://fitting.gd").new()
@@ -361,6 +485,8 @@ func toggle_studio():
 			for model in studio.models:Avatar.apply(model,look)
 		hud.hide()
 		engine.stream_paused=true
+		engine_start_fx.stream_paused=true
+		door_fx.stream_paused=true
 
 func _input(e):
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_F1 and not studio and not paused and not (social and social.field.visible):
@@ -474,7 +600,7 @@ func _input(e):
 
 func nearest_vehicle():
 	var best=null
-	var distance=1.65
+	var distance=2.4
 	for vehicle in fleet:
 		if room and vehicle!=fleet[0]:continue
 		if not vehicle.visible:continue
@@ -495,7 +621,7 @@ func select_vehicle(vehicle):
 			wheels.append(car.get_node(wheel_name))
 	var seat=chassis if chassis else car
 	if seated_player.get_parent()!=seat:seated_player.reparent(seat,false)
-	Actors.configure_seat(seated_player,vehicle==city.population.patrol,vehicle.get_meta("taxi",false))
+	Actors.seat_pose(seated_player,vehicle==city.population.patrol,vehicle.get_meta("taxi",false))
 	wheel_roll=0
 	lean=0
 	roll=0
@@ -510,9 +636,75 @@ func set_handbrake_latched(value):
 	if car and car is RigidBody3D:car.handbrake_latched=value
 	else:kinematic_handbrake_latched=value
 
+func play_door_sfx(kind:String):
+	if test or DisplayServer.get_name()=="headless":return
+	var stream:AudioStream=car_latch_stream if kind=="latch" else car_slam_stream
+	if stream==null:return
+	door_fx.stream=stream
+	door_fx.volume_db=-7.5 if kind=="slam" else -9.0
+	door_fx.pitch_scale=randf_range(0.97,1.03)
+	door_fx.play()
+
+func start_engine_audio():
+	engine_ramp=0.0
+	engine_pitch_cur=0.76
+	if not test and DisplayServer.get_name()!="headless" and engine_start_stream:
+		engine_start_fx.stream=engine_start_stream
+		engine_start_fx.volume_db=-10.5
+		engine_start_fx.pitch_scale=randf_range(0.98,1.02)
+		engine_start_fx.play()
+	if not test:engine.play()
+
+func play_footstep(m):
+	if test or DisplayServer.get_name()=="headless":return
+	var on_grass=is_grass_at(pos)
+	var jp=grass_jump_pool if on_grass and grass_jump_pool and grass_jump_pool.streams_count>0 else jump_pool
+	var lp=grass_land_pool if on_grass and grass_land_pool and grass_land_pool.streams_count>0 else land_pool
+	var wp=grass_walk_pool if on_grass and grass_walk_pool and grass_walk_pool.streams_count>0 else walk_pool
+	var rp=grass_run_pool if on_grass and grass_run_pool and grass_run_pool.streams_count>0 else run_pool
+	if m.jumped and jp and jp.streams_count>0:
+		jump_fx.stream=jp
+		jump_fx.volume_db=-10.5
+		jump_fx.pitch_scale=lerpf(0.98,1.06,clampf(m.launch_speed/Motion.RUN,0.0,1.0))
+		jump_fx.play()
+	elif m.landed:
+		var use_land=lp and lp.streams_count>0
+		var spd_t=clampf(m.launch_speed/Motion.RUN,0.0,1.0)
+		if use_land:
+			jump_fx.stream=lp
+			jump_fx.volume_db=lerpf(-7.5,-4.5,spd_t)
+			jump_fx.pitch_scale=1.0
+			jump_fx.play()
+		else:
+			shoes.volume_db=-8
+			shoes.pitch_scale=0.78
+			shoes.play()
+	elif m.step_event:
+		var run_t=m.run_blend()
+		var use_run=run_t>=0.45 and rp and rp.streams_count>0
+		var use_walk=wp and wp.streams_count>0
+		if use_run:
+			shoes.stream=rp
+			shoes.volume_db=lerpf(-11.0,-7.5,run_t)
+			shoes.pitch_scale=0.98 if m.phase<0.5 else 1.04
+		elif use_walk:
+			shoes.stream=wp
+			shoes.volume_db=lerpf(-13.5,-10.0,m.step_strength)
+			shoes.pitch_scale=0.97 if m.phase<0.5 else 1.03
+		else:
+			shoes.volume_db=-23+m.step_strength*9
+			shoes.pitch_scale=0.97 if m.phase<0.5 else 1.06
+		shoes.play()
+
 func toggle_vehicle():
 	if combat.action!="":return
+	if car_entry.active:
+		if car_entry.phase=="walk":
+			car_entry.cancel(self)
+		return
 	if driving:
+		if not test and DisplayServer.get_name()!="headless" and CarEntry.find_door(car)!=null:
+			if car_entry.start_exit(self):return
 		for side in [-1,1]:
 			var p=pos+car.basis.x*(Actors.size_of(car).x+.74)*side
 			p.y=0.0
@@ -531,6 +723,12 @@ func toggle_vehicle():
 				elif chassis:
 					chassis.transform=Transform3D.IDENTITY
 				engine.stop()
+				engine_start_fx.stop()
+				if not test and DisplayServer.get_name()!="headless" and car_exit_stream:
+					door_fx.stream=car_exit_stream
+					door_fx.volume_db=-8.5
+					door_fx.pitch_scale=randf_range(0.97,1.03)
+					door_fx.play()
 				driving=false
 				city.body.leave(side)
 				speed=0
@@ -542,6 +740,9 @@ func toggle_vehicle():
 			tell("Move closer to your Kamraz and press E" if room else "Move closer to a vehicle and press E")
 			return
 		if city.damage[vehicle].hp<=0 or city.damage[vehicle].engine_dead:return
+		if not test and DisplayServer.get_name()!="headless" and CarEntry.find_door(vehicle)!=null:
+			car_entry.start_enter(self,vehicle)
+			return
 		city.hijack.eject(vehicle)
 		city.damage[vehicle].coast=Vector3.ZERO
 		city.impacts.stops.erase(vehicle)
@@ -564,6 +765,19 @@ func toggle_vehicle():
 		yaw=car.rotation.y
 		driving=true
 		combat.cancel()
+		engine_ramp=0.0
+		engine_pitch_cur=0.76
+		if not test and DisplayServer.get_name()!="headless":
+			if car_enter_stream:
+				door_fx.stream=car_enter_stream
+				door_fx.volume_db=-8.0
+				door_fx.pitch_scale=randf_range(0.97,1.03)
+				door_fx.play()
+			if engine_start_stream:
+				engine_start_fx.stream=engine_start_stream
+				engine_start_fx.volume_db=-10.5
+				engine_start_fx.pitch_scale=randf_range(0.98,1.02)
+				engine_start_fx.play()
 		if not test:engine.play()
 		orbit=0
 		player.visible=false
@@ -833,10 +1047,8 @@ func move_person(dt,gas,turn,sprint):
 		if ripple_timer<=0.0 and not test and DisplayServer.get_name()!="headless":
 			ripple_timer=0.28 if moving else 0.72
 			spawn_water_ripple(Vector3(pos.x,0.12,pos.z),1.0 if moving else 0.78)
-	elif not test and DisplayServer.get_name()!="headless" and (motion.landed or motion.step_event):
-		shoes.volume_db=-8 if motion.landed else -23+motion.step_strength*9
-		shoes.pitch_scale=0.78 if motion.landed else (0.97 if motion.phase<0.5 else 1.06)
-		shoes.play()
+	elif not test and DisplayServer.get_name()!="headless":
+		play_footstep(motion)
 	# Smooth buoyancy sink & wave bobbing — head/shoulders always float cleanly above water!
 	var sink=0.0
 	if water_depth>0.08:
@@ -857,9 +1069,11 @@ func camera_update(dt):
 	var in_car=driving or (social and social.riding())
 	if driving and look_time<0 and abs(speed)>1:orbit=lerp_angle(orbit,0,1-exp(-dt*4))
 	var focus=pos+Vector3.UP*(1.24 if in_car else 1.02+ground-pos.y*0.35)
+	if car_entry.active and is_instance_valid(car_entry.vehicle):
+		focus=car_entry.vehicle.position.lerp(player.position,0.55)+Vector3.UP*1.12
 	var resting=Rest.active(social.net.actions.get(room.me,{}) if social else solo_action)
 	rest_focus=move_toward(rest_focus,1.0 if resting else 0.0,dt*2.8)
-	if not in_car:
+	if not in_car and not car_entry.active:
 		if rest_focus>0.:
 			var head_y=player.skel.get_bone_global_pose(player.bone_ids.Head).origin.y*player.skel_scale
 			focus=focus.lerp(player.position+Vector3.UP*maxf(.54,head_y*.83),rest_focus)
@@ -867,7 +1081,7 @@ func camera_update(dt):
 		if clear_at(focus+offset,0.21,true):focus+=offset
 		focus.y+=0.32*(1.-rest_focus)
 	var ray=Vector3(0,sin(pitch),cos(pitch)).rotated(Vector3.UP,yaw+orbit)
-	var length=(7.5 if in_car else (3.17 if combat.aiming else 5.05))*zoom
+	var length=(7.5 if in_car else (5.6 if car_entry.active else (3.17 if combat.aiming else 5.05)))*zoom
 	# Seated players cannot back away from a counter or booth. When the
 	# view is pinned, orbit to the closest clear angle at the same pitch.
 	if resting and not rest_view_clear(focus,ray):
@@ -959,7 +1173,14 @@ func _physics_process(dt):
 	if typing:
 		gas=0
 		turn=0
-	if driving:
+	if car_entry.active:
+		stop_solo_emote()
+		if car_entry.phase=="walk" and not typing and (gas!=0 or turn!=0):
+			car_entry.cancel(self)
+			move_person(dt,gas,turn,Input.is_key_pressed(KEY_SHIFT))
+		else:
+			car_entry.update(self,dt)
+	elif driving:
 		stop_solo_emote()
 		if car is RigidBody3D:
 			if _prev_car_xform.origin!=car.position:
@@ -981,8 +1202,17 @@ func _physics_process(dt):
 		else:
 			update_solo_emote(dt)
 	elif not city.body.before_move(dt) and combat.melee.freeze<=0:move_person(dt,gas,turn,Input.is_key_pressed(KEY_SHIFT))
-	engine.volume_db=-28+abs(speed)*0.48 if driving and city.damage[car].hp>0 else -80
-	engine.pitch_scale=0.8+absf(speed)*0.079
+	if driving and city.damage[car].hp>0 and not city.damage[car].engine_dead:
+		engine_ramp=minf(1.0,engine_ramp+dt*1.65)
+		var spd_t=clampf(absf(speed)/36.0,0.0,1.0)
+		var gas_on=not typing and Input.is_key_pressed(KEY_W)
+		var target_vol=-20.0+spd_t*9.5+(2.0 if gas_on else 0.0)
+		engine.volume_db=lerpf(-46.0,target_vol,engine_ramp)
+		var target_pitch=0.76+spd_t*1.12+(0.09 if gas_on else 0.0)
+		engine_pitch_cur=lerpf(engine_pitch_cur,target_pitch,1.0-exp(-dt*8.0))
+		engine.pitch_scale=engine_pitch_cur
+	else:
+		engine.volume_db=-80
 	camera_update(dt)
 	combat.tick(dt)
 	city.tick(dt)
@@ -994,8 +1224,11 @@ func _process(_dt):
 		cycle.apply()
 	else:
 		cycle.tick(not paused and studio==null and not test)
-	seated_player.visible=driving
-	shadow.visible=not driving
+	if not car_entry.active:
+		seated_player.visible=driving
+		shadow.visible=not driving
+	else:
+		shadow.visible=player.visible
 	shadow.position=Vector3(player.position.x,0.032+ground,player.position.z)
 	shadow.scale=Vector3(0.49,1,0.33)*(1.0-pos.y*0.32)
 	hud.queue_redraw()

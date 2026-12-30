@@ -9,9 +9,12 @@ static func civilian_kind(index):
 const MODELS=[
 	"res://crowd/suit.glb","res://crowd/office.glb",
 	"res://crowd/boy.glb","res://crowd/girl.glb"]
-const DRIVER_SEAT=Vector3(.36,.801,.199)
-const TAXI_SEAT=Vector3(.337,.72,-.02)
-const PATROL_SEAT=Vector3(.344,.527,.155)
+const DRIVER_SEAT=Vector3(.36,.801,.16)
+const TAXI_SEAT=Vector3(.337,.72,-.18)
+const PATROL_SEAT=Vector3(.344,.527,-.02)
+const KAMRAZ_WHEEL=Vector3(.359,1.152,-.296)
+const TAXI_WHEEL=Vector3(.337,1.00,-.64)
+const PATROL_WHEEL=Vector3(.344,.89,-.56)
 const KAMRAZ_RADIUS=.378
 const TAXI_RADIUS=.354
 
@@ -119,6 +122,7 @@ static func car(parent,physical=true):
 		trim.sign_at(0.017*side,h,z+side*0.024,"GP 04  2718",0.081,"17202c",0.0 if side==1 else PI)
 		trim.finish()
 	cabin(vehicle.get_node("Body"))
+	if vehicle.has_node("Body/DriverDoor"):cabin(vehicle.get_node("Body/DriverDoor"))
 	return vehicle
 
 static func taxi(parent,physical=true):
@@ -132,6 +136,7 @@ static func taxi(parent,physical=true):
 		mesh.lod_bias=.35
 		mesh.visibility_range_end=52
 	cabin(vehicle.get_node("Body"))
+	if vehicle.has_node("Body/DriverDoor"):cabin(vehicle.get_node("Body/DriverDoor"))
 	return vehicle
 
 static func size_of(vehicle):
@@ -145,18 +150,101 @@ static func player_driver(body,character=0):
 	driver_model.hide()
 	return driver_model
 
-static func seat_pose(driver_model):
-	configure_seat(driver_model)
+# Minimum-twist 2-bone arm IK: shortest-arc swing quaternions from Vector3.DOWN avoid
+# axial shoulder/sleeve corkscrewing on skinned Mixamo/Blender rigs.
+static func aim_arm_ik(h,idx:int,target_w:Vector3,blend:float,pole_local:Vector3=Vector3.ZERO):
+	if blend<=0.001:return
+	var side=1.0 if idx==1 else -1.0
+	var sh_node:Node3D=h.shoulders[idx]
+	var el_node:Node3D=h.elbows[idx]
+	var upper_len:float=h.arm_lengths[idx].x if h.arm_lengths.size()>idx and h.arm_lengths[idx].x>0.05 else 0.19
+	var fore_len:float=h.arm_lengths[idx].y if h.arm_lengths.size()>idx and h.arm_lengths[idx].y>0.05 else 0.27
+	var torso_xf:Transform3D=h.torso.global_transform
+	var sh_local:Vector3=sh_node.position
+	var tgt_t:Vector3=torso_xf.affine_inverse()*target_w
+	var delta:Vector3=tgt_t-sh_local
+	if delta.length_squared()<0.0001:return
+	var max_reach=(upper_len+fore_len)*0.95
+	var min_reach=maxf(0.08,absf(upper_len-fore_len)+0.04)
+	var dist=clampf(delta.length(),min_reach,max_reach)
+	var dir=delta.normalized()
+	var cos_a=clampf((upper_len*upper_len+dist*dist-fore_len*fore_len)/(2.0*upper_len*dist),-1.0,1.0)
+	var sin_a=sqrt(maxf(0.0,1.0-cos_a*cos_a))
+	var pole=pole_local if pole_local.length_squared()>0.0001 else Vector3(side*0.42,-0.88,0.22)
+	var perp=pole-dir*pole.dot(dir)
+	if perp.length_squared()<0.0001:
+		perp=Vector3(side*0.4,-1.0,0.2)
+		perp=perp-dir*perp.dot(dir)
+	perp=perp.normalized()
+	var upper_dir=(dir*cos_a+perp*sin_a).normalized()
+	# Keep shoulder elevation comfortable so deltoid/coat sleeve never pinches into neck.
+	if upper_dir.y>0.18:
+		upper_dir.y=0.18
+		upper_dir=upper_dir.normalized()
+	var elbow_pos=sh_local+upper_dir*upper_len
+	var wrist_pos=sh_local+dir*dist
+	var fore_dir=(wrist_pos-elbow_pos).normalized()
+	var sh_q=Quaternion(Vector3.DOWN,upper_dir).normalized()
+	var sh_target_b=Basis(sh_q)
+	sh_node.basis=sh_node.basis.slerp(sh_target_b,clampf(blend,0.0,1.0)).orthonormalized()
+	var fore_in_sh=(sh_node.basis.inverse()*fore_dir).normalized()
+	var el_q=Quaternion(Vector3.DOWN,fore_in_sh).normalized()
+	var el_target_b=Basis(el_q)
+	el_node.basis=el_node.basis.slerp(el_target_b,clampf(blend,0.0,1.0)).orthonormalized()
+
+static func seat_pose(driver_model,patrol=false,is_taxi=false):
+	configure_seat(driver_model,patrol,is_taxi)
+	# Always reset EVERY proxy joint so prior IK poses never leak between vehicles.
+	driver_model.pelvis.position=Vector3.ZERO
+	driver_model.pelvis.rotation=Vector3.ZERO
+	driver_model.torso.position=Vector3(0,0.99,0)
+	driver_model.torso.rotation=Vector3(-0.08,0,0)
+	driver_model.head.rotation=Vector3(0.06,0,0)
+	driver_model.wrists[0]=Basis.IDENTITY
+	driver_model.wrists[1]=Basis.IDENTITY
 	for i in 2:
-		driver_model.hips[i].rotation.x=1.61
-		driver_model.knees[i].rotation.x=-.48
-		driver_model.shoulders[i].rotation.x=.76
-		driver_model.elbows[i].rotation=Vector3(1.32,(-.21 if i==0 else .21),0)
+		driver_model.hips[i].rotation=Vector3(1.52,0,0)
+		driver_model.knees[i].rotation=Vector3(-0.56,0,0)
+		driver_model.ankles[i].rotation=Vector3(-0.12,0,0)
+		driver_model.shoulders[i].rotation=Vector3.ZERO
+		driver_model.elbows[i].rotation=Vector3.ZERO
+	# Compute 9-and-3 steering wheel targets in driver-model local space (avoids needing global tree).
+	var factor=0.89
+	var seat=TAXI_SEAT if is_taxi else (PATROL_SEAT if patrol else DRIVER_SEAT)
+	var wheel=TAXI_WHEEL if is_taxi else (PATROL_WHEEL if patrol else KAMRAZ_WHEEL)
+	var model_origin=seat-Vector3.UP*(0.888*factor)
+	var rim_r=0.18 if not is_taxi else 0.19
+	var wheel_local=(wheel-model_origin)/factor
+	var torso_b=driver_model.torso.basis
+	var torso_p=driver_model.torso.position
+	for i in 2:
+		var side=1.0 if i==1 else -1.0
+		# Place palms slightly behind the horizontal midline of the wheel rim (natural 9 & 3 grip).
+		var grip_m=wheel_local+Vector3(side*rim_r,-0.02,0.06)
+		var sh_p:Vector3=driver_model.shoulders[i].position
+		var tgt_t=torso_b.inverse()*(grip_m-torso_p)
+		var delta=tgt_t-sh_p
+		var upper_len=driver_model.arm_lengths[i].x if driver_model.arm_lengths.size()>i and driver_model.arm_lengths[i].x>0.05 else 0.19
+		var fore_len=driver_model.arm_lengths[i].y if driver_model.arm_lengths.size()>i and driver_model.arm_lengths[i].y>0.05 else 0.27
+		var dist=clampf(delta.length(),maxf(0.08,absf(upper_len-fore_len)+0.04),(upper_len+fore_len)*0.96)
+		var dir=delta.normalized()
+		var cos_a=clampf((upper_len*upper_len+dist*dist-fore_len*fore_len)/(2.0*upper_len*dist),-1.0,1.0)
+		var sin_a=sqrt(maxf(0.0,1.0-cos_a*cos_a))
+		var pole=Vector3(side*0.46,-0.82,0.34)
+		var perp=(pole-dir*pole.dot(dir)).normalized()
+		var upper_dir=(dir*cos_a+perp*sin_a).normalized()
+		var fore_dir=((sh_p+dir*dist)-(sh_p+upper_dir*upper_len)).normalized()
+		var sh_b=Basis(Quaternion(Vector3.DOWN,upper_dir).normalized())
+		driver_model.shoulders[i].basis=sh_b
+		driver_model.elbows[i].basis=Basis(Quaternion(Vector3.DOWN,(sh_b.inverse()*fore_dir).normalized()).normalized())
+		driver_model.wrists[i]=Basis(Vector3.UP,-side*0.20)
 	driver_model.grip(true)
+	driver_model.set_running_grip(0.84)
+	driver_model.sync_rig()
 
 static func configure_seat(model,patrol=false,is_taxi=false):
 	var factor=.89
 	model.scale=Vector3.ONE*factor
 	var seat=TAXI_SEAT if is_taxi else (PATROL_SEAT if patrol else DRIVER_SEAT)
 	model.position=seat-Vector3.UP*(.888*factor)
-	for knee in model.knees:knee.rotation.x=-.48
+	for knee in model.knees:knee.rotation.x=-.56

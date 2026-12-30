@@ -5,7 +5,7 @@ var view
 var rendered=true
 
 func _ready():
-	super._ready()
+	await super._ready()
 	rendered=DisplayServer.get_name()!="headless"
 	run.call_deferred()
 

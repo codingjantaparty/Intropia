@@ -118,7 +118,7 @@ func _init():
 	var c_pool_deck=Color("eae3d5")
 	var c_pool_coping=Color("f7f3ea")
 	var c_pool_bed=Color("1c9fd6")
-	var c_lake_bed=Color("1f7ea8")
+	var park=preload("res://island/park_plan.gd").new()
 	var c_deck_wood=Color("ba8754")
 	var c_deck_dark=Color("99693d")
 	var c_shop_plaza=Color("ded2bc")
@@ -215,7 +215,7 @@ func _init():
 					col=c_trail
 					if dt>2.7:col=c_trail.darkened(0.10)
 
-			# --- 4. Pool and lake beds.
+			# --- 4. Swimming pool.
 			var pd_sdf=L.pool_sdf(p)
 			if pd_sdf<1.8 and pd_sdf>=0.0:
 				col=c_pool_coping
@@ -223,19 +223,29 @@ func _init():
 				var dt=clampf(-pd_sdf/14.0,0.0,1.0)
 				col=Color("42d4f5").lerp(c_pool_bed,dt)
 				if -pd_sdf<1.2:col=Color("7fe4f8")
-			else:
-				var ld_sdf=L.lake_sdf(p)
-				if ld_sdf<2.8 and ld_sdf>=0.0:
-					col=c_trail.lerp(Color("b69c72"),smoothstep(0.0,2.8,ld_sdf)*0.35)
-				elif ld_sdf<0.0:
-					var lt=clampf(-ld_sdf/15.0,0.0,1.0)
-					col=Color("35b6d4").lerp(c_lake_bed,lt)
-					if -ld_sdf<1.0:col=Color("6fd2e6")
 
-			# --- 5. Bridge deck over the pond neck.
-			var bp=(p-L.BRIDGE_CENTER).rotated(-L.BRIDGE_ANGLE)
-			if absf(bp.x)<9.5 and absf(bp.y)<3.8:
-				col=c_deck_wood if int(floor(bp.x*1.2))%2==0 else c_deck_dark
+			# Park paths, glades and unfilled basins use the same curved outlines
+			# that govern tree placement. Leave the future water footprint bare.
+			if x< -8. and z< -23.:
+				var speck=sin(x*2.72+cos(z*1.13))*cos(z*2.99)
+				var mottling=sin(x*.42+sin(z*.34)+3.*n2)*cos(z*.38+2.*sin(x*.12))
+				var edge=.22*mottling+.075*speck
+				var trail=park.trail_distance(p)
+				for pad in park.CLEARINGS:
+					if pad[0]!=park.PICNIC:trail=minf(trail,p.distance_to(pad[0])-pad[1])
+				if park.in_bed(p):
+					col=Color("a88d69").lerp(Color("c3b28a"),.48+.26*n1+.17*mottling+.06*speck)
+					for bridge in park.BRIDGES:
+						var local=(p-bridge[0]).rotated(bridge[1])
+						if absf(local.x)<bridge[2] and absf(local.y)<bridge[3]:col=c_deck_dark
+				elif trail<.75:
+					var path_col=Color("dfbb87").lerp(Color("ba935f"),.32+.2*mottling+.12*speck)
+					path_col=path_col.darkened(.11*smoothstep(-.75,0.,trail))
+					var glade=smoothstep(5.,12.,p.distance_to(park.PICNIC))
+					col=col.lerp(path_col,glade*(1.-smoothstep(-.2,.25,trail+edge)))
+				elif x< -18. and z< -54.:
+					var leafy=Color("356f3b").lerp(Color("7ba744"),.45+.24*mottling+.24*n2+.052*speck)
+					col=col.lerp(leafy,.68*smoothstep(0.,15.,minf(-x-18.,-z-54.)))
 
 			# --- 6. Roads, curbs, lane markings, zebra crossings (union SDF, matching ground.gdshader).
 			# ground.png keeps clean asphalt/curb/sidewalk with no baked white lines so

@@ -37,8 +37,8 @@ static func materials():
 static func surface(parent:Node3D):
 	materials()
 	# Load crisp baked island ground & radar textures
-	var tex:Texture2D=load("res://island/ground.png")
-	radar=load("res://island/radar.png")
+	var tex:Texture2D=preload("res://island/ground.png")
+	radar=preload("res://island/radar.png")
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://island/ground.gdshader")
 	mat.set_shader_parameter("atlas",tex)
@@ -52,14 +52,13 @@ static func surface(parent:Node3D):
 	tile.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(tile)
 
-	# Dedicated shimmering 3D translucent water sheets for the Swimming Pool & Nature Park Lake!
+	# The pool retains its own surface. The park basins are dry.
 	var pool_plane=PlaneMesh.new()
 	pool_plane.size=Vector2(120.0,100.0)
 	pool_plane.subdivide_width=32
 	pool_plane.subdivide_depth=32
 	var pool_mat=ShaderMaterial.new()
 	pool_mat.shader=preload("res://island/surface_water.gdshader")
-	pool_mat.set_shader_parameter("water_kind",0)
 	pool_plane.material=pool_mat
 	var pool_w=MeshInstance3D.new()
 	pool_w.name="PoolWater"
@@ -67,21 +66,6 @@ static func surface(parent:Node3D):
 	pool_w.position=Vector3(-196.0,0.09,212.0)
 	pool_w.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(pool_w)
-
-	var lake_plane=PlaneMesh.new()
-	lake_plane.size=Vector2(220.0,160.0)
-	lake_plane.subdivide_width=40
-	lake_plane.subdivide_depth=32
-	var lake_mat=ShaderMaterial.new()
-	lake_mat.shader=preload("res://island/surface_water.gdshader")
-	lake_mat.set_shader_parameter("water_kind",1)
-	lake_plane.material=lake_mat
-	var lake_w=MeshInstance3D.new()
-	lake_w.name="LakeWater"
-	lake_w.mesh=lake_plane
-	lake_w.position=Vector3(-164.0,0.06,-190.0)
-	lake_w.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(lake_w)
 
 	# Huge surrounding ocean plane extending well past the horizon on all 4 sides!
 	var ocean_mesh=PlaneMesh.new()

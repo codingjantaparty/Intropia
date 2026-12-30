@@ -13,12 +13,12 @@ var loads=1
 var evictions=0
 var visible_count=1
 
-func setup(host):
+func setup(host,loading=null):
 	game=host
 	Island.surface(self)
 	builder=Builder.new()
 	add_child(builder)
-	builder.build(host)
+	await builder.build(host,loading)
 	game.combat.world.boxes=[]
 	game.combat.world.build_grid()
 	quality(game.quality)

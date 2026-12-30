@@ -15,11 +15,11 @@ func begin_garden(index):
 	plot_slot=plot_base+index*GARDEN_SEATS
 
 func add(label,frame,point,yaw=0.0):
-	# point.y is the seat surface. Network positions stay on the ground.
+	# point.y is the seat surface. Keep deck height separate from the seat height.
 	var p=frame*point
 	var dir=frame.basis*Vector3.FORWARD.rotated(Vector3.UP,yaw)
 	var facing=atan2(-dir.x,-dir.z)
-	var seat={"label":label,"pos":Vector3(p.x,0,p.z),"height":p.y,"yaw":facing}
+	var seat={"label":label,"pos":Vector3(p.x,frame.origin.y,p.z),"height":point.y,"yaw":facing}
 	if label=="Bench":seat.slot=point.x
 	if plot_slot>=0:
 		seats[plot_slot]=seat

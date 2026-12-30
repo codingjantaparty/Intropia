@@ -26,6 +26,7 @@ var launch_speed=0.0
 var push=0.0
 var step_event=false
 var landed=false
+var jumped=false
 var step_strength=0.0
 var sprint_requested=false
 var grip_blend=0.0
@@ -38,6 +39,7 @@ func airborne():
 
 func advance_jump(dt):
 	landed=false
+	jumped=false
 	if jump_time<0 and queued>0:
 		jump_time=0
 		queued=0
@@ -53,6 +55,7 @@ func advance_jump(dt):
 	var was_air=airborne()
 	jump_time+=dt
 	var t=clampf((jump_time-LOAD)/FLIGHT,0,1)
+	jumped=not was_air and airborne()
 	landed=was_air and not airborne()
 	air=t
 	height=(0.69+0.09*launch_speed/RUN)*4*t*(1-t)

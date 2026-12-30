@@ -22,3 +22,6 @@ __pycache__/
 .env.*
 node_modules/
 .kilo/
+
+# Raw offline 3D source assets (baked runtime outputs live under Game/island/trees/ and undergrowth/)
+Game/assets/

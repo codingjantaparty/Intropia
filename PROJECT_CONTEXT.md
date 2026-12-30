@@ -4,6 +4,35 @@
 
 Intropia is a playable third-person game set in central Dublin, Ireland. The current milestone is a Windows x64 free-roam demo. The latest multiplayer milestone adds social gestures, shared tables, chat, passenger rides and ping.
 
+## Loading the game
+
+`Game/net/start.gd` loads the lobby, room, replica and world resources in the background. The native splash and progress overlay use `Game/net/island_dusk.png`. To regenerate the artwork, run `godot --path Game --script ../Pipeline/bake_loading.gd` on Windows, then reimport the project. Gameplay setup yields between stages and keeps the 3D world hidden until the vehicles, lighting and physics are ready. The loading overlay fades after the first frame. Standalone gameplay scenes and capture commands keep their synchronous setup.
+
+Run `godot --headless --path Game --script res://perf/loading_check.gd` to exercise lobby entry, solo mode, repeated Play clicks, an interrupted room launch and a local retry.
+
+## Nature Park
+
+The northwest park uses the island's existing coastline, housing plots and avenues. Walking trails, glades, bridge profiles, islets and dry basins share world coordinates in `Game/island/park_plan.gd`. `Game/island/nature_park.gd` builds the landscape and registers furniture and obstacles. Both bridges and the gazebo have raised walking surfaces. The waterfall chute, lake, channels and pond are intentionally dry and walkable until water is implemented. The resort pool and ocean remain active.
+
+The four unmodified source GLBs are in `Game/assets/Trees`. The local `.gdignore` keeps those large files out of Godot's resource import. The playable assets are under `Game/island/trees`. Each species uses two levels of detail, shared meshes and material instances, and the original base color maps. The 440 planted trees follow the written split of 132 jungle, 132 banyan, 88 orange and 88 palm. Attribution and triangle counts are in `Play/Tree-credits.txt`. The Windows preset skips the unused `assets/fountain_water_simulation*` source and maps. Remove that exclusion if the simulation is put into use.
+
+The generated files are included. To regenerate after changing a source tree, run the following from the project root with Godot 4.5.1 and Python with NumPy, SciPy and fast-simplification 0.2.0. The Python dependencies are offline build tools only.
+
+```powershell
+python -X utf8 Pipeline/park_trees.py
+godot --headless --path Game --script ../Pipeline/park_materials.gd
+godot --headless --path Game --import
+```
+
+The nine grasses in `Game/assets/Bushes&Grasses` and three rocks in `Game/assets/Forest_rocks` are also kept as unmodified GLBs outside the import scan. Run `godot --headless --path Game --script ../Pipeline/park_groundcover.gd` and then the import command above to rebuild `Game/island/undergrowth`. The park shares one atlas across grass patches and uses simplified rocks with distance-based detail. Keep `Play/Groundcover-credits.txt` with the game when distributing it.
+
+After editing the trail or basin outlines, run `godot --headless --path Game --script ../Pipeline/bake_island.gd` followed by the import command above to refresh the ground and radar. Check routes, model counts, collision, elevation and seat access with the following commands. Run the park check without `--headless` to also verify individual grass positions.
+
+```powershell
+godot --headless --path Game --script res://perf/park_check.gd
+godot --headless --path Game --script res://perf/rest_check.gd
+```
+
 ## Current population
 
 Only players appear on the island. Solo keeps six empty taxis and two extra cars parked along the avenues. Multiplayer keeps each player’s personal car. NPC models and the legacy population scenarios remain available for standalone development tests through `Game/perf/npc_fixture.gd` and are excluded from the Windows export. Earlier notes below describe historical NPC behavior.
