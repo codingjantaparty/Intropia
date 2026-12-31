@@ -102,8 +102,11 @@ func nearest():
 	for id in view.replicas:
 		if room.safety and room.safety.is_blocked(id):continue
 		var r=view.replicas[id]
-		var distance=g.pos.distance_to(r.vehicle.position)
-		if r.driving and distance<best and absf(room.samples[id][15])<=net.BOARD_SPEED:
+		if not r.driving:continue
+		var rv=view.active_vehicle(id)
+		if not is_instance_valid(rv):continue
+		var distance=g.pos.distance_to(rv.position)
+		if distance<best and absf(room.samples[id][15])<=net.BOARD_SPEED:
 			best=distance
 			result={"cmd":"ride","index":id,"label":"Ride with "+room.members[id].nick if net.vacancy(id) else "Car is full"}
 	if result:return result
@@ -315,9 +318,10 @@ func update(dt):
 		var shade=g.shadow if local else view.replicas[id].shadow
 		if a.kind=="ride":
 			if a.driver!=room.me and not view.replicas.has(a.driver):continue
-			var vehicle=g.car if a.driver==room.me else view.replicas[a.driver].vehicle
+			var vehicle=g.car if a.driver==room.me else view.active_vehicle(a.driver)
+			if not is_instance_valid(vehicle):continue
 			var seat=net.CAR_SEATS[a.index]
-			var body=g.chassis if a.driver==room.me else view.replicas[a.driver].body
+			var body=g.chassis if a.driver==room.me else view.active_body(a.driver)
 			h.global_transform=body.global_transform*Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*.89),seat-Vector3.UP*(.888*.89))
 			if local:
 				g.pos=vehicle.position
@@ -361,7 +365,7 @@ func guide():
 		var count=1
 		for a in net.actions.values():
 			if a.get("driver",0)==room.me:count+=1
-		return "W  Gas   S  Brake   A/D  Steer   R  Gear   SPACE  Handbrake   E  Exit   Y  Chat   T  Reset   Seats %d/4"%count
+		return "W  Gas   S  Brake/Rev   A/D  Steer   SPACE  Handbrake   E  Exit   Y  Chat   T  Reset   Seats %d/4"%count
 	if nearby:return "E   "+nearby.label+"        B   Social        Y   Chat        O   Voice"
 	return "WASD   Move     SHIFT   Run     SPACE   Jump     B   Social     Y   Chat     O   Voice"
 
@@ -376,7 +380,7 @@ func guide_items():
 		if Rest.active(a):return Rest.guide(a)+[["Y","Chat"],["O","Voice"]]
 		return [["E","Stand up"],["Y","Chat"],["O","Voice"]]
 	if g.driving:
-		return [["W/S","Gas/Brk"],["A/D","Steer"],["R","Gear"],["SPACE","Handbrk"],["H","Horn"],["E","Exit"],["Y","Chat"],["T","Reset"]]
+		return [["W/S","Gas/Brk/Rev"],["A/D","Steer"],["SPACE","Handbrk"],["H","Horn"],["E","Exit"],["Y","Chat"],["T","Reset"]]
 	var rows=[["WASD","Move"],["SHIFT","Run"],["SPACE","Jump"],["Z","Dance"],["C","Furniture"],["L","Ground sit"]]
 	if nearby and nearby.cmd=="seat":rows[4][1]=net.places.seats[nearby.index].label
 	elif nearby:rows.append(["E",nearby.label.left(13)])

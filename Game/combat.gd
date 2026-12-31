@@ -149,7 +149,7 @@ func floor_y(p):
 	if Layout.Nova.SITE.has_point(p2):
 		return Layout.Nova.floor_y(p)
 	var deck=maxf(preload("res://island/park_plan.gd").deck_y(p2),Layout.coaster_deck_y(p2,p.y))
-	return maxf(deck,preload("res://island/terrain.gd").height(p2))
+	return maxf(maxf(deck,Layout.sidewalk_height(p2)),preload("res://island/terrain.gd").height(p2))
 
 func solid(p,vehicles=game.fleet):
 	if not game.clear_at(p,0.04,true):return true

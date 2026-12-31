@@ -233,7 +233,7 @@ func safe_exit(id,a):
 				for peer in room.samples:
 					var other=room.samples[peer]
 					var local=(p-car(other)).rotated(Vector3.UP,-other[14])
-					if (absf(local.x)<1.3 and absf(local.z)<2.53) or (peer!=id and pos(other).distance_to(p)<.64):
+					if (bool(other[11]) and absf(local.x)<1.3 and absf(local.z)<2.53) or (peer!=id and pos(other).distance_to(p)<.64):
 						free=false
 						break
 				if free:return p
@@ -308,7 +308,7 @@ func clear_space(p,id,target):
 	for peer in room.samples:
 		var f=room.samples[peer]
 		var local=(p-car(f)).rotated(Vector3.UP,-f[14])
-		if absf(local.x)<1.28 and absf(local.z)<2.48:return false
+		if bool(f[11]) and absf(local.x)<1.28 and absf(local.z)<2.48:return false
 		if peer not in [id,target] and pos(f).distance_to(p)<.56:return false
 	return true
 

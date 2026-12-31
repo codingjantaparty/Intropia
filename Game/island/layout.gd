@@ -7,7 +7,13 @@ const Nova=preload("res://island/club_nova/blockout.gd")
 const HALF=300.0
 const LIMIT=286.0
 const WATER_Y=-1.65
+const RIVER_WATER_Y=-0.10
+const SIDEWALK_OUT=3.4
+const SIDEWALK_Y=0.50
 const SHORE_WATERLINE=6.0 # Where the baked beach meets WATER_Y, also used for foam.
+const ParkPlan=preload("res://island/park_plan.gd")
+const Terrain=preload("res://island/terrain.gd")
+static var _park_plan=null
 const MAP_SPAN=640.0
 
 # Landmarks & spawn center
@@ -45,6 +51,41 @@ const ROADS=[
 	[Vector2(118,116),Vector2(118,266),8.0],  # SE Waterfront Ave
 	[Vector2(-280,108),Vector2(-118,108),7.5],# Residential lower street
 	[Vector2(118,108),Vector2(280,108),7.5],  # Nightclub lower street
+]
+
+# 20 shared Kamraz cars distributed along every road across the island: [x, z, yaw]
+# Validated clear of buildings, props, 0.50 m elevated curbs, door swing arcs, and taxis.
+const KAMRAZ_SPAWNS=[
+	[-16.48, 40.80, 1.1868],   # 0: Spawn Plaza Ring (SW)
+	[20.66, -38.85, -2.0595],  # 1: Spawn Plaza Ring (NE)
+	[5.40, -134.16, 0.0000],   # 2: North Ave (East curb)
+	[5.40, -226.96, 0.0000],   # 3: North Ave (North end)
+	[5.40, 94.84, 0.0000],     # 4: South Ave (Shops north)
+	[5.40, 152.56, 0.0000],    # 5: South Ave (Shops mid)
+	[-5.40, 219.16, -3.1416],  # 6: South Ave (Shops south)
+	[-123.53, -20.51, 1.4277], # 7: West Ave (Nature Park south)
+	[-219.35, -24.21, -1.7139],# 8: West Ave (West end)
+	[123.53, -20.51, 1.7139],  # 9: East Ave (Amusement Park south)
+	[219.35, -24.21, -1.4277], # 10: East Ave (East end)
+	[-78.49, 70.42, 2.3444],   # 11: SW Diagonal Ave
+	[-123.00, 161.00, -3.1416],# 12: SW Pool Ave (north)
+	[-113.00, 227.00, 0.0000], # 13: SW Pool Ave (south)
+	[78.49, 70.42, 0.7972],    # 14: SE Diagonal Ave
+	[123.00, 161.00, 0.0000],  # 15: SE Waterfront Ave (north)
+	[113.00, 230.00, -3.1416], # 16: SE Waterfront Ave (south)
+	[-169.84, 103.40, 1.5708], # 17: Residential lower street (east)
+	[-239.50, 112.60, -1.5708],# 18: Residential lower street (west)
+	[186.04, 112.60, -1.5708], # 19: Nightclub lower street (Club Nova)
+]
+
+# 6 extra parked taxis used in solo mode only: [x, z, yaw]
+const TAXI_SPAWNS=[
+	[-5.40, -210.00, 3.1416],
+	[5.40, -160.00, 0.0000],
+	[-5.40, -95.00, 3.1416],
+	[5.40, -76.00, 0.0000],
+	[-5.40, 82.00, 3.1416],
+	[5.40, 125.00, 0.0000],
 ]
 
 # Trails outside Nature Park. The park has its own curved network in park_plan.gd.
@@ -215,6 +256,27 @@ static func pool_sdf(p:Vector2)->float:
 			best=lerpf(d,best,h)-k*h*(1.0-h)
 	return best
 
+static func _smin(a:float,b:float,k:float)->float:
+	var h=clampf(0.5+0.5*(b-a)/k,0.0,1.0)
+	return lerpf(b,a,h)-k*h*(1.0-h)
+
+static func road_union_sdf(p:Vector2)->float:
+	var d_ring=absf(p.length()-41.5)-7.5
+	var d_segs=INF
+	for road in ROADS:
+		d_segs=minf(d_segs,dist_to_segment(p,road[0],road[1])-float(road[2]))
+	return _smin(d_ring,d_segs,1.5)
+
+static func sidewalk_sdf(p:Vector2)->float:
+	# Negative inside the elevated pedestrian footpath (0 <= d_union <= 3.4 m, shore >= 14 m).
+	var du=road_union_sdf(p)
+	var d_band=maxf(-du,du-SIDEWALK_OUT)
+	var d_coast=island_sdf(p)+14.0
+	return maxf(d_band,d_coast)
+
+static func sidewalk_height(p:Vector2)->float:
+	return SIDEWALK_Y if sidewalk_sdf(p)<=0.0 else 0.0
+
 static func in_pool(p:Vector2):
 	return pool_sdf(p)<0.0
 
@@ -224,6 +286,12 @@ static func water_depth(p:Vector2)->float:
 	if pd<0.0:
 		# Smooth ramp from shallow steps (0.45m) down to deep swimming basin (1.28m)
 		return clampf(0.45+(-pd/12.0)*0.83,0.35,1.28)
+	if p.x<-48.0 and p.x>-258.0 and p.y<-108.0 and p.y>-244.0:
+		if _park_plan==null:_park_plan=ParkPlan.new()
+		if _park_plan.in_bed(p) and ParkPlan.deck_y(p)<=0.0:
+			var h=Terrain.height(p)
+			if h<RIVER_WATER_Y:
+				return clampf(RIVER_WATER_Y-h,0.0,0.95)
 	var sd=island_sdf(p)
 	if sd>SHORE_WATERLINE and not DOCK_RECT.has_point(p):
 		return clampf((sd-SHORE_WATERLINE)*0.42,0.0,0.95)

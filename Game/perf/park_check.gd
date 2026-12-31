@@ -106,10 +106,10 @@ func run():
 	for prop in Layout._props:
 		if park.plan.in_bed(prop.c) and park.plan.shore_distance(prop.c)>1.:
 			assert(Plan.deck_y(prop.c)>0.,"Unexpected object in basin at "+str(prop.c))
-	assert(not game.district.has_node("LakeWater"))
+	assert(game.district.has_node("LakeWater"))
 	for p in [Vector2(-238,-227),Vector2(-93,-200),Vector2(-102,-120),Vector2(-161,-186)]:
-		assert(park.plan.in_bed(p) and Layout.water_depth(p)==0. and game.free_walk(point(p)),"Blocked dry bed at "+str(p))
-	print("PASS dry basins, trail clearance and near/far tree counts ",park.counts)
+		assert(park.plan.in_bed(p) and Layout.water_depth(p)>0. and game.free_walk(point(p)),"Invalid river water at "+str(p))
+	print("PASS coast-styled river water, trail clearance and near/far tree counts ",park.counts)
 	check_groundcover()
 	check_paths()
 	game.queue_free()

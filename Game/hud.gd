@@ -60,9 +60,10 @@ func guide_items(g):
 	elif g.has_method("riding") and g.riding():
 		items=[["MOUSE","Look"],["WHEEL","Zoom"],["V","Camera"],["E","Exit Ride"],["T","Reset"]]
 	elif g.Rest.active(g.solo_action):
-		items=g.Rest.guide(g.solo_action)
+		var seat=g.hangouts.get_seat(g.solo_action.index) if g.solo_action.kind=="seat" else null
+		items=g.Rest.guide(g.solo_action,seat)
 	elif g.driving:
-		items=[["W/S","Gas/Brk"],["A/D","Steer"],["R","Gear"],["SPACE","Handbrk"],["H","Horn"],["E","Exit"],["T","Reset"]]
+		items=[["W/S","Gas/Brk/Rev"],["A/D","Steer"],["SPACE","Handbrk"],["H","Horn"],["E","Exit"],["T","Reset"]]
 	else:
 		var entry="Vehicle"
 		var nearby=g.nearest_vehicle()
@@ -116,6 +117,51 @@ func panel(x,y,w,h,c=DARK):
 	draw_style_box(style,Rect2(x,y,w,h))
 
 const Island=preload("res://island/map.gd")
+const PLAYER_COLORS=[
+	Color("ff6b6b"), # coral
+	Color("ffd166"), # amber
+	Color("4cc9f0"), # sky cyan
+	Color("f72585"), # magenta
+	Color("a3f759"), # lime
+	Color("ff9f1c"), # orange
+	Color("c792ea"), # lavender
+	Color("ffad87"), # peach
+]
+var _peer_arrow=PackedVector2Array([Vector2.ZERO,Vector2.ZERO,Vector2.ZERO])
+
+func _draw_player_tracker(center:Vector2,here:Vector2,scale_m:float,pos2:Vector2,pyaw:float,color:Color,in_car:bool):
+	var delta=(pos2-here)*scale_m
+	var dist=delta.length()
+	var off_map=dist>83.0
+	var at=center+(delta*(87.0/dist) if off_map else delta)
+	if off_map:
+		var dir=delta/maxf(dist,0.001)
+		var orth=dir.orthogonal()*5.2
+		_peer_arrow[0]=at+dir*10.0
+		_peer_arrow[1]=at-dir*2.0+orth
+		_peer_arrow[2]=at-dir*2.0-orth
+		draw_colored_polygon(_peer_arrow,DARK)
+		var inner_orth=dir.orthogonal()*3.4
+		_peer_arrow[0]=at+dir*7.8
+		_peer_arrow[1]=at-dir*1.0+inner_orth
+		_peer_arrow[2]=at-dir*1.0-inner_orth
+		draw_colored_polygon(_peer_arrow,color)
+		draw_circle(at,6.4,DARK)
+		draw_circle(at,4.6,color)
+		draw_circle(at,4.6,Color.WHITE,false,1.0,true)
+	else:
+		var fwd=Vector2(-sin(pyaw),-cos(pyaw))
+		var orth=fwd.orthogonal()*4.4
+		_peer_arrow[0]=at+fwd*(9.8 if in_car else 8.8)
+		_peer_arrow[1]=at-fwd*1.0+orth
+		_peer_arrow[2]=at-fwd*1.0-orth
+		draw_colored_polygon(_peer_arrow,DARK)
+		draw_circle(at,6.6 if in_car else 5.9,DARK)
+		draw_circle(at,4.8 if in_car else 4.2,color)
+		draw_circle(at,4.8 if in_car else 4.2,Color.WHITE,false,1.0,true)
+	if in_car:
+		draw_circle(at,1.8,DARK)
+
 func radar(g):
 	var center=Vector2(122,118)
 	var here=Vector2(g.pos.x,g.pos.z)
@@ -138,9 +184,52 @@ func radar(g):
 			if delta.length_squared()>7056:continue
 			draw_circle(center+delta,5.2,DARK)
 			draw_circle(center+delta,3.8,spot.color)
-	if not g.driving:
-		var delta=(Vector2(g.car.position.x,g.car.position.z)-here)*scale_m
-		draw_circle(center+delta.limit_length(84),4.7,MINT)
+	if not g.driving and g.fleet.size()>0:
+		var car_deltas=[]
+		for v in g.fleet:
+			if not is_instance_valid(v) or not v.visible:continue
+			if g.room and g.room.vehicle_busy(int(v.get_meta("car_id",-1))):continue
+			var delta=(Vector2(v.position.x,v.position.z)-here)*scale_m
+			car_deltas.append(delta)
+		car_deltas.sort_custom(func(a,b):return a.length_squared()<b.length_squared())
+		var drawn=0
+		for delta in car_deltas:
+			if delta.length_squared()<=6400.0 and drawn<6:
+				draw_circle(center+delta,3.4,DARK)
+				draw_circle(center+delta,2.3,MINT)
+				drawn+=1
+		if drawn==0 and not car_deltas.is_empty():
+			var nd=car_deltas[0].limit_length(84)
+			draw_circle(center+nd,3.6,DARK)
+			draw_circle(center+nd,2.5,MINT)
+	var remote_count=0
+	if g.room and g.room.running:
+		for id in g.room.members:
+			if id==g.room.me:continue
+			var pos2=Vector2.ZERO
+			var pyaw=0.0
+			var in_car=false
+			var has_pos=false
+			var use_radar=false
+			if g.room.radar_dots.has(id):
+				var rd=g.room.radar_dots[id]
+				if not g.room.samples.has(id) or rd.at>g.room.sample_at.get(id,0):
+					pos2=rd.pos
+					pyaw=rd.yaw
+					in_car=rd.driving
+					has_pos=true
+					use_radar=true
+			if not use_radar and g.room.samples.has(id):
+				var f=g.room.samples[id]
+				in_car=bool(f[11])
+				pos2=Vector2(f[12],f[13]) if in_car else Vector2(f[2],f[4])
+				pyaw=f[14] if in_car else f[5]
+				has_pos=true
+			if not has_pos:continue
+			remote_count+=1
+			var slot=int(g.room.members[id].get("slot",id))
+			var col=PLAYER_COLORS[posmod(slot,PLAYER_COLORS.size())]
+			_draw_player_tracker(center,here,scale_m,pos2,pyaw,col,in_car)
 	var d=Vector2(-sin(g.yaw),-cos(g.yaw))
 	var orth=d.orthogonal()*7.0
 	_arrow_poly[0]=center+11*d
@@ -149,6 +238,10 @@ func radar(g):
 	_arrow_poly[3]=center-8*d-orth
 	draw_colored_polygon(_arrow_poly,Color.WHITE)
 	text(center.x+17,center.y-70,"N",12)
+	if g.room and g.room.running:
+		panel(center.x+42,center.y+66,52,22,DARK)
+		draw_circle(center+Vector2(54,77),3.8,PLAYER_COLORS[0])
+		text(center.x+62,center.y+82,str(remote_count+1),12,WHITE,true)
 	panel(center.x-88,center.y+97,176,48)
 	draw_string(title,center+Vector2(-67,118),"SOCIAL TOWN",HORIZONTAL_ALIGNMENT_CENTER,134,15,MINT)
 	draw_string(font,center+Vector2(-86,137),Island.location(g.pos),HORIZONTAL_ALIGNMENT_CENTER,172,14,WHITE)
@@ -207,6 +300,21 @@ func _draw():
 				var rlabel="ROLLER COASTER" if nr=="coaster" else "FERRIS WHEEL"
 				panel(w/2-155,h-194,310,38)
 				text(w/2-135,h-169,"E   RIDE %s"%rlabel,16,MINT,true)
+		var near_seat=g.hangouts.get_seat(g.hangouts.nearest(g.player.position))
+		var plist=g.Rest.postures_for(near_seat)
+		if not plist.is_empty():
+			var pname=plist[g.default_posture_for(near_seat)]
+			panel(w/2-238,h-146,476,36)
+			text(w/2-216,h-122,"C   Sit [%s]      •      P   Default Posture"%pname,15,MINT,true)
+	elif g.Rest.active(g.solo_action) and g.solo_action.kind=="seat" and not g.solo_action.end:
+		var seat=g.hangouts.get_seat(g.solo_action.index)
+		var plist=g.Rest.postures_for(seat)
+		if not plist.is_empty():
+			var cur_idx=clampi(int(g.solo_action.get("posture",0)),0,plist.size()-1)
+			var pname=plist[cur_idx]
+			var star=" (Default)" if cur_idx==g.default_posture_for(seat) else ""
+			panel(w/2-304,h-66,608,38)
+			text(w/2-282,h-41,"P / 1-%d   %s%s     •     F   Set Default     •     C   Stand"%[plist.size(),pname,star],14,MINT,true)
 	text(left,116,"₹ "+str(g.cash),17,MINT)
 	text(w-134,116,str(int(Engine.get_frames_per_second()))+" FPS",14)
 	text(left,139,["LOW","MEDIUM","HIGH"][g.quality]+"    /    F2   GRAPHICS",12)

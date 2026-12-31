@@ -58,6 +58,11 @@ func setup(city):
 	ground.add_child(relief)
 	var pier=L.DOCK_RECT.get_center()
 	box(ground,Vector3(L.DOCK_RECT.size.x,L.DOCK_HEIGHT,L.DOCK_RECT.size.y),Vector3(pier.x,L.DOCK_HEIGHT*.5,pier.y))
+	# Elevated 50 cm sidewalks block vehicles at the curb and support wheels on top.
+	var sw_body=fixed("Sidewalks",Transform3D.IDENTITY,Vehicle.ROAD|Vehicle.SOLID|1)
+	var sw_shape=CollisionShape3D.new()
+	sw_shape.shape=preload("res://island/sidewalks.res").create_trimesh_shape()
+	sw_body.add_child(sw_shape)
 
 	# Buildings, walls, fountain, amusement cores (layer 4).
 	var world_solid=fixed("Scenery",Transform3D.IDENTITY,Vehicle.SOLID)

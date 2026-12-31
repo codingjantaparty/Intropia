@@ -35,8 +35,7 @@ func setup(host):
 		var mat=Kit.meshes[key].material
 		mat.emission_enabled=true
 		mat.emission=Color("ffb562" if key=="window" else "ffda96")
-	car_lights(game.car)
-	for vehicle in game.traffic:
+	for vehicle in game.fleet:
 		car_lights(vehicle)
 	apply()
 	last_tick=Time.get_ticks_usec()

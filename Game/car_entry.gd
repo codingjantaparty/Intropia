@@ -146,6 +146,7 @@ func start_enter(g,v:Node3D)->bool:
 	g.parked[v]=true
 	if v.has_node("Driver"):v.get_node("Driver").hide()
 	g.reverse_gear=false
+	g.reverse_hold=0.0
 	g.space_ignore_hold=false
 	g.space_tap_time=-10.0
 	if v is RigidBody3D:
@@ -182,6 +183,7 @@ func start_exit(g)->bool:
 	g.engine.stop()
 	g.engine_start_fx.stop()
 	g.reverse_gear=false
+	g.reverse_hold=0.0
 	g.space_ignore_hold=false
 	g.space_tap_time=-10.0
 	if v is RigidBody3D:
@@ -199,6 +201,8 @@ func start_exit(g)->bool:
 	return true
 
 func cancel(g=null):
+	var was_entering=active and mode=="enter"
+	var prev_v=vehicle
 	if is_instance_valid(door):
 		door.rotation.y=0.0
 	if g and g.seated_player:
@@ -212,6 +216,8 @@ func cancel(g=null):
 	waypoints.clear()
 	vehicle=null
 	door=null
+	if g and was_entering and not g.driving and is_instance_valid(prev_v):
+		g.on_vehicle_exited(prev_v)
 
 func _set_door(angle:float):
 	if is_instance_valid(door):
@@ -519,6 +525,7 @@ func update(g,dt:float)->bool:
 					g.yaw=v.rotation.y
 					g.player.rotation.y=face_in_yaw
 					g.city.body.leave(1)
+					g.on_vehicle_exited(v)
 					g.motion=Motion.new()
 					cancel(null)
 				return true

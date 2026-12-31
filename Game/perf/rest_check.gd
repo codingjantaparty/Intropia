@@ -108,7 +108,8 @@ func run():
 				assert(game.solo_action.kind=="seat" and game.solo_action.index==idx)
 				settle()
 				var chosen=places.seats[idx]
-				assert(game.player.position.is_equal_approx(chosen.pos))
+				var slide_dist=game.player.position.distance_to(chosen.pos)
+				assert(slide_dist<(.6 if game.Rest.table_seat(chosen) else .005))
 				assert(absf(angle_difference(game.player.rotation.y,chosen.yaw))<.001)
 				game.rest_focus=1.
 				game.yaw=chosen.yaw+PI-.68
@@ -116,6 +117,8 @@ func run():
 				game.camera_update(0)
 				assert(game.cam.position.distance_to(game.player.position)>1.5,label+" camera too close")
 				stand(KEY_C)
+				if chosen.has("chair_node") and is_instance_valid(chosen.chair_node):
+					assert(chosen.chair_node.position.distance_to(chosen.chair_rest)<.005,"Chair did not return to rest")
 				assert(absf(game.ground-chosen.pos.y)<.15,"Stood up on wrong level")
 				found=true
 				break

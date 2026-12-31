@@ -526,7 +526,7 @@ func trail_bench(k,p,yaw,wood="a86c3e",metal="2a323b"):
 						break
 				if not clear:break
 			if clear:
-				bench(k,q.x,q.y,yaw,wood,metal)
+				bench(k,q.x,q.y,yaw,wood,metal,L.sidewalk_height(q))
 				return
 
 func bench(k,x,z,yaw,wood="a86c3e",metal="2a323b",floor_height=0.):
@@ -567,18 +567,19 @@ func lounger(k,x,z,yaw,col="fff6ea"):
 
 func lamp_post(k,x,z,real_light=false):
 	# Ornate classic coastal lamp with fluted base, collar & glass cage lantern
-	_solid_circle(k,x,z,0.26,5.6)
-	k.put(x,0.20,z,0.52,0.40,0.52,"2a3038","round")
-	k.put(x,0.48,z,0.34,0.20,0.34,"363e48","cap")
-	k.put(x,2.55,z,0.16,4.4,0.16,"2e353f","round")
-	k.put(x,4.70,z,0.44,0.12,0.44,"2a3038","round")
-	k.put(x,5.02,z,0.52,0.54,0.52,"ffe8ad","lamp")
+	var by=L.sidewalk_height(Vector2(x,z))
+	_solid_circle(k,x,z,0.26,5.6+by)
+	k.put(x,by+0.20,z,0.52,0.40,0.52,"2a3038","round")
+	k.put(x,by+0.48,z,0.34,0.20,0.34,"363e48","cap")
+	k.put(x,by+2.55,z,0.16,4.4,0.16,"2e353f","round")
+	k.put(x,by+4.70,z,0.44,0.12,0.44,"2a3038","round")
+	k.put(x,by+5.02,z,0.52,0.54,0.52,"ffe8ad","lamp")
 	for cs in [-0.26,0.26]:
-		k.put(x+cs,5.02,z,0.05,0.58,0.05,"242930")
-	k.put(x,5.38,z,0.78,0.22,0.78,"242930","cap")
-	k.put(x,5.56,z,0.18,0.22,0.18,"d8b46d","orb")
+		k.put(x+cs,by+5.02,z,0.05,0.58,0.05,"242930")
+	k.put(x,by+5.38,z,0.78,0.22,0.78,"242930","cap")
+	k.put(x,by+5.56,z,0.18,0.22,0.18,"d8b46d","orb")
 	if real_light and game.cycle:
-		game.cycle.add_lamp(self,Vector3(x,4.90,z))
+		game.cycle.add_lamp(self,Vector3(x,by+4.90,z))
 
 # Ride entrance: ticket gate, turnstile and lit marquee, with a short queue rail.
 func ride_gate(k,x,z,yaw,label,c1="e64b4b",c2="ffd154"):
@@ -608,10 +609,11 @@ func ride_gate(k,x,z,yaw,label,c1="e64b4b",c2="ffd154"):
 
 # Warm lit bollard used to line promenades and decks after dark.
 func lit_bollard(k,x,z,col="ffe7a8"):
-	_solid_circle(k,x,z,0.18,0.98)
-	k.put(x,0.34,z,0.30,0.68,0.30,"3a4048","round")
-	k.put(x,0.72,z,0.40,0.16,0.40,"2e343c","round")
-	k.put(x,0.86,z,0.30,0.24,0.30,col,"lit")
+	var by=L.sidewalk_height(Vector2(x,z))
+	_solid_circle(k,x,z,0.18,0.98+by)
+	k.put(x,by+0.34,z,0.30,0.68,0.30,"3a4048","round")
+	k.put(x,by+0.72,z,0.40,0.16,0.40,"2e343c","round")
+	k.put(x,by+0.86,z,0.30,0.24,0.30,col,"lit")
 
 func rock(k,x,z,s=2.0,col="7f7e78"):
 	if x< -12. and z< -34.:
@@ -660,10 +662,11 @@ func striped_awning(k,x,y,z,w,d,c1,c2="f7f3ea",stripes=6):
 		k.put(sx,y-d*0.24,z+d,sw-0.02,0.36,0.12,c1 if i%2==0 else c2)
 
 func litter_bin(k,x,z,col="3f4a44"):
-	_solid_circle(k,x,z,0.36,1.20)
-	k.put(x,0.55,z,0.62,1.1,0.62,col,"round")
-	k.put(x,1.14,z,0.72,0.12,0.72,"2a323b","round")
-	k.put(x,1.02,z,0.36,0.10,0.36,"8fa39a","round")
+	var by=L.sidewalk_height(Vector2(x,z))
+	_solid_circle(k,x,z,0.36,1.20+by)
+	k.put(x,by+0.55,z,0.62,1.1,0.62,col,"round")
+	k.put(x,by+1.14,z,0.72,0.12,0.72,"2a323b","round")
+	k.put(x,by+1.02,z,0.36,0.10,0.36,"8fa39a","round")
 
 func cafe_table(k,x,z,yaw=0.0,col="f5efe4",leg="4a4640",seat="c9c1b1",floor_height=0.):
 	k.frame=Transform3D(Basis(Vector3.UP,yaw),Vector3(x,floor_height,z))
@@ -676,12 +679,29 @@ func cafe_table(k,x,z,yaw=0.0,col="f5efe4",leg="4a4640",seat="c9c1b1",floor_heig
 		var cx=cos(a)*1.32; var cz=sin(a)*1.32
 		var cyaw=atan2(-cos(a),-sin(a))
 		_solid_box(k,cx,cz,0.31,0.32,1.01+floor_height,cyaw)
-		game.hangouts.add("Chair",k.frame,Vector3(cx,.50,cz),cyaw+PI)
-		k.put(cx,0.44,cz,0.62,0.12,0.62,seat,"box",0.0,cyaw,0.0)
-		k.put(cx+cos(a)*0.27,0.72,cz+sin(a)*0.27,0.60,0.58,0.09,seat,"box",0.0,cyaw,0.0)
+		var chair_root=Node3D.new()
+		var rest_pos=k.frame*Vector3(cx,0.0,cz)
+		chair_root.position=rest_pos
+		k.node.add_child(chair_root)
+		var ck=Kit.new(chair_root)
+		ck.frame=Transform3D(k.frame.basis,Vector3.ZERO)
+		ck.put(0.0,0.44,0.0,0.62,0.12,0.62,seat,"box",0.0,cyaw,0.0)
+		ck.put(cos(a)*0.27,0.72,sin(a)*0.27,0.60,0.58,0.09,seat,"box",0.0,cyaw,0.0)
 		for lx in [-0.22,0.22]:
 			for lz in [-0.22,0.22]:
-				k.put(cx+lx,0.20,cz+lz,0.07,0.40,0.07,leg)
+				ck.put(lx,0.20,lz,0.07,0.40,0.07,leg)
+		var cnode=ck.finish()
+		for mm in cnode.find_children("*","MultiMeshInstance3D",true,false):
+			mm.visibility_range_end=70.0
+		var to_table=(k.frame.basis*Vector3(-cos(a),0.0,-sin(a))).normalized()
+		game.hangouts.add("Chair",k.frame,Vector3(cx,.50,cz),cyaw+PI,{
+			"table_top_y":0.785,
+			"table_edge_dist":0.57,
+			"table_depth":1.50,
+			"chair_node":chair_root,
+			"chair_rest":rest_pos,
+			"chair_dir":to_table,
+		})
 	k.frame=Transform3D.IDENTITY
 
 # Sagging catenary of warm bulbs between two posts: cheap, reads great at night.

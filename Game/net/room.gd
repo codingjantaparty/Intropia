@@ -4,12 +4,15 @@ signal roster_changed
 signal launched
 signal closed(message)
 signal rejected_motion
+signal car_claim_result(car_id,ok,reason)
+signal car_state_changed(car_id,state)
 const LIMIT=20
 const MAX_ONLINE_LIMIT=150
-const LAN_VERSION=8
+const LAN_VERSION=9
 const ONLINE_VERSION=7
 const INTERVAL_MS=50
 const IDLE_INTERVAL_MS=250
+const IslandLayout=preload("res://island/layout.gd")
 const State=preload("res://net/player_state.gd")
 var social=preload("res://net/social.gd").new()
 var voice=preload("res://net/voice.gd").new()
@@ -29,6 +32,10 @@ var _last_tx_at=0
 var host_id=1
 var members={}
 var samples={}
+var sample_at={}
+var radar_dots={}
+var vehicles=[]
+var shared_cars_synced=false
 var guards={}
 var pending={}
 var me=0
@@ -215,6 +222,15 @@ func _handle_ws_json(text:String):
 			max_players=maxi(LIMIT,int(msg.get("max_players",50)))
 			members=_parse_members(msg.members)
 			samples.clear()
+			sample_at.clear()
+			radar_dots.clear()
+			reset_vehicles()
+			shared_cars_synced=false
+			if msg.has("vehicles") and msg.vehicles is Array and msg.vehicles.size()==IslandLayout.KAMRAZ_SPAWNS.size():
+				shared_cars_synced=true
+				for i in msg.vehicles.size():
+					var v=msg.vehicles[i]
+					vehicles[i]={"x":float(v.x),"z":float(v.z),"yaw":float(v.yaw),"driver":int(v.get("driver",0))}
 			for id in members:samples[id]=State.initial(members[id])
 			index_members()
 			offset_ms=int(msg.get("now",Time.get_ticks_msec()))-Time.get_ticks_msec()
@@ -247,6 +263,9 @@ func _handle_ws_json(text:String):
 					social.actions.erase(id)
 					voice.peer_states.erase(id)
 					safety.remove(id)
+					sample_at.erase(id)
+					radar_dots.erase(id)
+					release_driver_vehicles(id,false)
 				elif samples[id][0]!=members[id].key:samples.erase(id)
 			for id in members:
 				if not samples.has(id):samples[id]=State.initial(members[id])
@@ -297,6 +316,28 @@ func _handle_ws_json(text:String):
 			voice.hint.emit(str(msg.get("text","")))
 		"safety_hint":
 			safety.hint.emit(str(msg.get("text","")))
+		"car_state":
+			var cid=int(msg.get("car_id",-1))
+			if cid>=0 and cid<vehicles.size():
+				shared_cars_synced=true
+				var st={"x":float(msg.get("x",vehicles[cid].x)),"z":float(msg.get("z",vehicles[cid].z)),"yaw":float(msg.get("yaw",vehicles[cid].yaw)),"driver":int(msg.get("driver",0))}
+				vehicles[cid]=st
+				car_state_changed.emit(cid,st)
+		"car_claim_res":
+			var rcid=int(msg.get("car_id",-1))
+			var rok=bool(msg.get("ok",false))
+			var rmsg=str(msg.get("reason",""))
+			if rok and rcid>=0 and rcid<vehicles.size():
+				vehicles[rcid].driver=me
+			car_claim_result.emit(rcid,rok,rmsg)
+		"radar":
+			var arr=msg.get("p",[])
+			var stamp=Time.get_ticks_msec()
+			for entry in arr:
+				if entry is Array and entry.size()>=5:
+					var rid=int(entry[0])
+					if rid!=me and members.has(rid):
+						radar_dots[rid]={"pos":Vector2(float(entry[1]),float(entry[2])),"yaw":float(entry[3]),"driving":bool(entry[4]),"at":stamp}
 
 func revisions_set(id:int,rev:int):
 	social.revisions[id]=rev
@@ -321,8 +362,11 @@ func host(number:int,label:String,person:Dictionary):
 	hosting=true
 	pings[1]=0
 	me=1
+	host_id=1
 	title=safety.sanitize_privacy(clean(label,26))
 	if title.is_empty() or title=="[hidden]":title="Dublin"
+	reset_vehicles()
+	shared_cars_synced=true
 	admit(1,person.nick,person.look,int(person.get("character",0)))
 	return OK
 
@@ -360,6 +404,7 @@ func _lost():
 func _gone(id):
 	pending.erase(id)
 	if hosting and not shutting and members.has(id):
+		release_driver_vehicles(id,true)
 		members.erase(id)
 		social.remove(id)
 		voice.remove(id)
@@ -368,6 +413,8 @@ func _gone(id):
 		pings.erase(id)
 		probes.erase(id)
 		samples.erase(id)
+		sample_at.erase(id)
+		radar_dots.erase(id)
 		guards.erase(id)
 		broadcast_roster()
 
@@ -407,7 +454,9 @@ func admit(id,nick,look,character):
 	broadcast_roster()
 	social.sync(id)
 	voice.sync(id)
-	if id!=1:measure(id,Time.get_ticks_msec())
+	if id!=1:
+		init_vehicles.rpc_id(id,vehicles)
+		measure(id,Time.get_ticks_msec())
 
 func renew(id):
 	serial+=1
@@ -456,6 +505,7 @@ func spawn_again():
 func respawn(id):
 	if not running or not members.has(id):return
 	if Time.get_ticks_msec()-guards[id].born<800:return
+	release_driver_vehicles(id,true)
 	social.remove(id)
 	renew(id)
 	broadcast_roster()
@@ -468,7 +518,16 @@ func accept_sample(id,frame,revision=0):
 	var check=guards[id].validate(frame,social.actions.has(id))
 	if check==State.VALID:
 		samples[id]=frame
-		if was_driving and not frame[11]:social.unload(id)
+		sample_at[id]=Time.get_ticks_msec()
+		var cid=driver_car_id(id)
+		if cid>=0 and frame[11]:
+			vehicles[cid].x=frame[12]
+			vehicles[cid].z=frame[13]
+			vehicles[cid].yaw=frame[14]
+		if was_driving and not frame[11]:
+			social.unload(id)
+			if cid>=0:
+				_commit_vehicle_release(cid,vehicles[cid].x,vehicles[cid].z,vehicles[cid].yaw,true)
 	elif check==State.INVALID:
 		rejected+=1
 		if guards[id].needs_correction():
@@ -491,11 +550,166 @@ func snapshot(batch:PackedFloat32Array):
 
 func _apply_snapshot(batch:PackedFloat32Array,max_count:int):
 	if not running or batch.size()%State.WIDTH!=0 or batch.size()>State.WIDTH*max_count:return
+	var stamp=Time.get_ticks_msec()
 	for offset in range(0,batch.size(),State.WIDTH):
 		var key=int(batch[offset])
 		var id=by_key.get(key,0)
 		if id==0 or id==me or not samples.has(id):continue
-		if batch[offset+1]>samples[id][1]:samples[id]=batch.slice(offset,offset+State.WIDTH)
+		if batch[offset+1]>samples[id][1]:
+			samples[id]=batch.slice(offset,offset+State.WIDTH)
+			sample_at[id]=stamp
+			var cid=driver_car_id(id)
+			if cid>=0 and bool(samples[id][11]):
+				vehicles[cid].x=samples[id][12]
+				vehicles[cid].z=samples[id][13]
+				vehicles[cid].yaw=samples[id][14]
+
+func reset_vehicles():
+	vehicles.clear()
+	for sp in IslandLayout.KAMRAZ_SPAWNS:
+		vehicles.append({"x":float(sp[0]),"z":float(sp[1]),"yaw":float(sp[2]),"driver":0})
+
+func vehicle_driver(car_id:int)->int:
+	if car_id<0 or car_id>=vehicles.size():return 0
+	return int(vehicles[car_id].driver)
+
+func vehicle_busy(car_id:int)->bool:
+	var d=vehicle_driver(car_id)
+	return d!=0 and d!=me
+
+func driver_car_id(peer_id:int)->int:
+	for i in vehicles.size():
+		if int(vehicles[i].driver)==peer_id:return i
+	return -1
+
+func release_driver_vehicles(peer_id:int,broadcast:bool=true):
+	for i in vehicles.size():
+		if int(vehicles[i].driver)==peer_id:
+			_commit_vehicle_release(i,vehicles[i].x,vehicles[i].z,vehicles[i].yaw,broadcast)
+
+func _commit_vehicle_release(car_id:int,x:float,z:float,yaw:float,broadcast:bool=true):
+	if car_id<0 or car_id>=vehicles.size():return
+	var cx=clampf(x,-State.LIMIT,State.LIMIT)
+	var cz=clampf(z,-State.LIMIT,State.LIMIT)
+	var cy=wrapf(yaw,-PI,PI)
+	vehicles[car_id]={"x":cx,"z":cz,"yaw":cy,"driver":0}
+	if broadcast and hosting:
+		for pid in members:
+			if pid!=1:receive_car_state.rpc_id(pid,car_id,vehicles[car_id])
+	car_state_changed.emit(car_id,vehicles[car_id])
+
+func _host_try_claim(id:int,car_id:int)->Array:
+	if not running or not members.has(id) or car_id<0 or car_id>=vehicles.size():
+		return [false,"Invalid vehicle"]
+	if social.actions.has(id):
+		return [false,"Finish your current action first"]
+	var v=vehicles[car_id]
+	if int(v.driver)!=0 and int(v.driver)!=id:
+		return [false,"Someone is already driving this Kamraz"]
+	if samples.has(id):
+		var s=samples[id]
+		var dist=Vector2(s[2]-float(v.x),s[4]-float(v.z)).length()
+		if dist>7.5:
+			return [false,"Move closer to this Kamraz"]
+	var prev=driver_car_id(id)
+	if prev>=0 and prev!=car_id:
+		_commit_vehicle_release(prev,vehicles[prev].x,vehicles[prev].z,vehicles[prev].yaw,true)
+	vehicles[car_id].driver=id
+	if guards.has(id):
+		guards[id].last[12]=float(v.x)
+		guards[id].last[13]=float(v.z)
+		guards[id].last[14]=float(v.yaw)
+		guards[id].wheels=6.0
+	for pid in members:
+		if pid!=1:receive_car_state.rpc_id(pid,car_id,vehicles[car_id])
+	car_state_changed.emit(car_id,vehicles[car_id])
+	return [true,""]
+
+func request_car_claim(car_id:int):
+	if not running:
+		car_claim_result.emit(car_id,true,"")
+		return
+	if online:
+		if not shared_cars_synced:
+			car_claim_result.emit(car_id,true,"")
+			return
+		ws_send_json({"type":"car_claim","car_id":car_id})
+	elif hosting:
+		var res=_host_try_claim(me,car_id)
+		car_claim_result.emit(car_id,res[0],res[1])
+	else:
+		request_claim_car.rpc_id(1,car_id)
+
+func release_car(car_id:int,pos:Vector3,yaw:float):
+	if not running or car_id<0 or car_id>=vehicles.size():return
+	if online:
+		if not shared_cars_synced:return
+		if int(vehicles[car_id].driver)==me:vehicles[car_id].driver=0
+		ws_send_json({"type":"car_release","car_id":car_id,"x":pos.x,"z":pos.z,"yaw":yaw})
+	elif hosting:
+		if int(vehicles[car_id].driver)==me:
+			_commit_vehicle_release(car_id,pos.x,pos.z,yaw,true)
+	else:
+		request_release_car.rpc_id(1,car_id,pos.x,pos.z,yaw)
+
+@rpc("authority","call_remote","reliable")
+func init_vehicles(list:Array):
+	if hosting or not peer:return
+	if list.size()==IslandLayout.KAMRAZ_SPAWNS.size():
+		vehicles=list.duplicate(true)
+		shared_cars_synced=true
+		apply_all_vehicles()
+
+@rpc("any_peer","call_remote","reliable")
+func request_claim_car(car_id:int):
+	if not hosting:return
+	var id=multiplayer.get_remote_sender_id()
+	var res=_host_try_claim(id,car_id)
+	claim_car_reply.rpc_id(id,car_id,bool(res[0]),str(res[1]))
+
+@rpc("authority","call_remote","reliable")
+func claim_car_reply(car_id:int,ok:bool,reason:String):
+	if hosting:return
+	if ok and car_id>=0 and car_id<vehicles.size():vehicles[car_id].driver=me
+	car_claim_result.emit(car_id,ok,reason)
+
+@rpc("any_peer","call_remote","reliable")
+func request_release_car(car_id:int,x:float,z:float,yaw:float):
+	if not hosting:return
+	var id=multiplayer.get_remote_sender_id()
+	if car_id<0 or car_id>=vehicles.size() or int(vehicles[car_id].driver)!=id:return
+	if not is_finite(x) or not is_finite(z) or not is_finite(yaw):return
+	var v=vehicles[car_id]
+	if Vector2(x-float(v.x),z-float(v.z)).length()>12.0:
+		x=float(v.x); z=float(v.z); yaw=float(v.yaw)
+	_commit_vehicle_release(car_id,x,z,yaw,true)
+
+@rpc("authority","call_remote","reliable")
+func receive_car_state(car_id:int,state:Dictionary):
+	if hosting:return
+	if car_id>=0 and car_id<vehicles.size():
+		shared_cars_synced=true
+		vehicles[car_id]=state
+		car_state_changed.emit(car_id,state)
+
+func apply_all_vehicles():
+	if not world or not is_instance_valid(world):return
+	for i in mini(vehicles.size(),world.fleet.size()):
+		var v=world.fleet[i]
+		if not is_instance_valid(v) or not v.has_meta("car_id"):continue
+		var st=vehicles[i]
+		if int(st.driver)==me and (world.driving or world.car_entry.active):continue
+		var pose=Transform3D(Basis(Vector3.UP,float(st.yaw)),Vector3(float(st.x),0,float(st.z)))
+		if int(st.driver)==0:
+			if v is RigidBody3D:
+				v.teleport(pose)
+				v.park()
+			else:
+				v.transform=pose
+			world.parked[v]=true
+		else:
+			v.transform=pose
+			world.parked.erase(v)
 
 func index_members():
 	by_key.clear()
@@ -618,6 +832,10 @@ func _close(message):
 	peer=null
 	members.clear()
 	samples.clear()
+	sample_at.clear()
+	radar_dots.clear()
+	vehicles.clear()
+	shared_cars_synced=false
 	guards.clear()
 	pending.clear()
 	by_key.clear()

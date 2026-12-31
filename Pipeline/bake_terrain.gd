@@ -60,6 +60,8 @@ func _initialize():
 	shape.map_data=scaled
 	store_resource(shape,"relief.res")
 	bake_mesh()
+	bake_river()
+	bake_sidewalks()
 	bake_detail()
 	print("Baked terrain, highest point ",peak," m")
 	quit()
@@ -117,6 +119,12 @@ func park_base_y(p:Vector2)->float:
 	var m=park_mask(p,road_fade(p,L.island_sdf(p)))
 	return m*park_macro(p)
 
+func islet_dist(p:Vector2)->float:
+	var d=INF
+	for islet in Plan.ISLETS:
+		d=minf(d,p.distance_to(islet[0])-islet[1])
+	return d
+
 func elevation(p:Vector2)->float:
 	var coast=L.island_sdf(p)
 	# One continuous sloping beach replaces the disconnected perimeter skirt.
@@ -128,9 +136,18 @@ func elevation(p:Vector2)->float:
 	if apron<3. and absf(offset)<5.:
 		return L.DOCK_HEIGHT*(1.-smoothstep(0.,3.,apron))*(1.-smoothstep(0.,5.,absf(offset)))
 	if coast> -16.:return 0.
+	var in_park=(p.x< -15. and p.y< -40.)
+	if in_park:
+		# Carve the waterfall basin, stream, central lake, and pond below RIVER_WATER_Y
+		# while keeping the three lake islets gently crowned above water.
+		var d_islet=islet_dist(p)
+		if d_islet<=0.:
+			return .18*smoothstep(0.,2.2,-d_islet)
+		if plan.in_bed(p):
+			var d_edge=minf(plan.shore_distance(p),d_islet)
+			return -.88*smoothstep(0.,4.2,d_edge)
 	var uv=Vector2i((p/L.MAP_SPAN+Vector2.ONE*.5)*mask.get_width())
 	var weight=mask.get_pixelv(uv)
-	var in_park=(p.x< -15. and p.y< -40.)
 	# Inside Nature Park both grass (r) and clay paths (g) follow the hills.
 	if in_park:
 		if weight.r+weight.g<.95:return 0.
@@ -216,6 +233,244 @@ func bake_mesh():
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
 	store_resource(mesh,"land.res")
 	print(tris.size()/3," ground triangles")
+
+func river_flow(p:Vector2)->Vector2:
+	# Downstream flow from waterfall plunge pool -> west bridge -> central lake.
+	const SPINE=[
+		Vector2(-241,-236),Vector2(-224,-220),Vector2(-210,-207),
+		Vector2(-196,-200),Vector2(-176,-190),Vector2(-148,-182),
+		Vector2(-118,-185),Vector2(-86,-188),Vector2(-64,-180)
+	]
+	if p.y> -132.:
+		return Vector2(.45,.15).normalized()
+	var best_d=INF
+	var dir=Vector2(1,0)
+	for i in range(1,SPINE.size()):
+		var q=Geometry2D.get_closest_point_to_segment(p,SPINE[i-1],SPINE[i])
+		var d=p.distance_squared_to(q)
+		if d<best_d:
+			best_d=d
+			dir=(SPINE[i]-SPINE[i-1]).normalized()
+	return dir
+
+func river_signed_dist(p:Vector2,bed:PackedVector2Array)->float:
+	var inside=Geometry2D.is_point_in_polygon(p,bed)
+	var d_bank=INF
+	for i in bed.size():
+		d_bank=minf(d_bank,p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,bed[i-1],bed[i])))
+	d_bank=sqrt(d_bank)
+	if not inside:return -d_bank
+	var d_islet=islet_dist(p)
+	return minf(d_bank,d_islet)
+
+func bake_river():
+	# Trimmed coast-water mesh covering Nature Park's waterfall basin, winding
+	# stream, central lake, and small southern pond. Vertices overhang the sloped
+	# banks by ~2.5 m underneath y=0 so terrain clips a crisp organic shoreline.
+	var verts=PackedVector3Array()
+	var norms=PackedVector3Array()
+	var uvs=PackedVector2Array()
+	var cols=PackedColorArray()
+	var tris=PackedInt32Array()
+	var specs=[[plan.beds[0],1.5],[plan.beds[1],1.25]]
+	for spec in specs:
+		var bed:PackedVector2Array=spec[0]
+		var step:float=spec[1]
+		var lo=Vector2(1e9,1e9); var hi=Vector2(-1e9,-1e9)
+		for pt in bed:
+			lo=lo.min(pt); hi=hi.max(pt)
+		lo-=Vector2.ONE*4.0
+		hi+=Vector2.ONE*4.0
+		var nx=int(ceil((hi.x-lo.x)/step))+1
+		var nz=int(ceil((hi.y-lo.y)/step))+1
+		var sd_grid=PackedFloat32Array()
+		sd_grid.resize(nx*nz)
+		var idx_map=PackedInt32Array()
+		idx_map.resize(nx*nz)
+		idx_map.fill(-1)
+		for gz in nz:
+			for gx in nx:
+				var p=Vector2(lo.x+gx*step,lo.y+gz*step)
+				sd_grid[gz*nx+gx]=river_signed_dist(p,bed)
+		var add_v=func(gx:int,gz:int)->int:
+			var k=gz*nx+gx
+			if idx_map[k]>=0:return idx_map[k]
+			var p=Vector2(lo.x+gx*step,lo.y+gz*step)
+			var f=river_flow(p)
+			idx_map[k]=verts.size()
+			verts.append(Vector3(p.x,0.,p.y))
+			norms.append(Vector3.UP)
+			uvs.append(Vector2(sd_grid[k],0.))
+			cols.append(Color(f.x*.5+.5,f.y*.5+.5,1.,1.))
+			return idx_map[k]
+		for gz in nz-1:
+			for gx in nx-1:
+				var s00=sd_grid[gz*nx+gx]
+				var s10=sd_grid[gz*nx+gx+1]
+				var s01=sd_grid[(gz+1)*nx+gx]
+				var s11=sd_grid[(gz+1)*nx+gx+1]
+				if maxf(maxf(s00,s10),maxf(s01,s11))<-2.6:continue
+				var a=add_v.call(gx,gz)
+				var b=add_v.call(gx+1,gz)
+				var c=add_v.call(gx,gz+1)
+				var d=add_v.call(gx+1,gz+1)
+				tris.append_array(PackedInt32Array([a,b,c,b,d,c]))
+	var data=[]
+	data.resize(Mesh.ARRAY_MAX)
+	data[Mesh.ARRAY_VERTEX]=verts
+	data[Mesh.ARRAY_NORMAL]=norms
+	data[Mesh.ARRAY_TEX_UV]=uvs
+	data[Mesh.ARRAY_COLOR]=cols
+	data[Mesh.ARRAY_INDEX]=tris
+	var mesh=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+	store_resource(mesh,"river.res")
+	print(tris.size()/3," river triangles, ",verts.size()," verts")
+
+func _edge_cross(a:Vector2,b:Vector2,va:float,vb:float)->Vector2:
+	# Deterministic bisection strictly along the shared edge so adjacent quads
+	# produce bitwise-identical boundary vertices (zero cracks or T-junctions).
+	if a.x>b.x or (a.x==b.x and a.y>b.y):
+		var tp=a; a=b; b=tp
+		var tv=va; va=vb; vb=tv
+	var lo=a; var hi=b
+	var vlo=va
+	for _i in 6:
+		var mid=(lo+hi)*0.5
+		var vm=L.sidewalk_sdf(mid)
+		if (vlo<=0.)==(vm<=0.):
+			lo=mid; vlo=vm
+		else:
+			hi=mid
+	return (lo+hi)*0.5
+
+func _emit_sw_tri(verts:PackedVector3Array,norms:PackedVector3Array,uvs:PackedVector2Array,cols:PackedColorArray,tris:PackedInt32Array,a:Vector2,b:Vector2,c:Vector2):
+	# Ensure clockwise winding when viewed from +Y (front-facing UP in Godot).
+	var ab=b-a; var ac=c-a
+	if ab.x*ac.y-ab.y*ac.x<0.:
+		var tmp=b; b=c; c=tmp
+	var base=verts.size()
+	for p in [a,b,c]:
+		verts.append(Vector3(p.x,L.SIDEWALK_Y,p.y))
+		norms.append(Vector3.UP)
+		uvs.append(Vector2(maxf(0.,L.road_union_sdf(p)),L.SIDEWALK_Y))
+		cols.append(Color(1.,0.,1.,1.))
+	tris.append_array(PackedInt32Array([base,base+1,base+2]))
+
+func _emit_sw_wall(verts:PackedVector3Array,norms:PackedVector3Array,uvs:PackedVector2Array,cols:PackedColorArray,tris:PackedInt32Array,a:Vector2,b:Vector2):
+	var d=b-a
+	if d.length_squared()<0.0001:return
+	# Pick the outward horizontal normal pointing toward sidewalk_sdf > 0.
+	var n2=Vector2(d.y,-d.x).normalized()
+	var mid=(a+b)*0.5
+	if L.sidewalk_sdf(mid+n2*0.18)<L.sidewalk_sdf(mid-n2*0.18):
+		n2=-n2
+		var tmp=a; a=b; b=tmp
+	var n=Vector3(n2.x,0.,n2.y)
+	var is_inner=1.0 if L.road_union_sdf(mid)<0.8 else 0.0
+	var y_bot=-0.05
+	var y_top=L.SIDEWALK_Y
+	var ua=maxf(0.,L.road_union_sdf(a))
+	var ub=maxf(0.,L.road_union_sdf(b))
+	var base=verts.size()
+	verts.append(Vector3(a.x,y_top,a.y)); verts.append(Vector3(b.x,y_top,b.y))
+	verts.append(Vector3(b.x,y_bot,b.y)); verts.append(Vector3(a.x,y_bot,a.y))
+	for _k in 4:
+		norms.append(n)
+		cols.append(Color(0.,is_inner,0.,1.))
+	uvs.append(Vector2(ua,y_top)); uvs.append(Vector2(ub,y_top))
+	uvs.append(Vector2(ub,y_bot)); uvs.append(Vector2(ua,y_bot))
+	# Check cross((v1-v0),(v2-v0)) against outward normal; Godot uses CW front faces.
+	var cross=(verts[base+1]-verts[base]).cross(verts[base+2]-verts[base])
+	if cross.dot(n)>0.:
+		tris.append_array(PackedInt32Array([base,base+2,base+1,base,base+3,base+2]))
+	else:
+		tris.append_array(PackedInt32Array([base,base+1,base+2,base,base+2,base+3]))
+
+func bake_sidewalks():
+	# Crisp 50 cm elevated pedestrian footpath with vertical concrete curbs
+	# extracted directly from Layout.sidewalk_sdf via Marching Squares.
+	var step=1.0
+	var lo=-290.0; var hi=290.0
+	var n=int((hi-lo)/step)
+	var verts=PackedVector3Array()
+	var norms=PackedVector3Array()
+	var uvs=PackedVector2Array()
+	var cols=PackedColorArray()
+	var tris=PackedInt32Array()
+	for gz in n:
+		var z=lo+gz*step
+		for gx in n:
+			var x=lo+gx*step
+			var c=Vector2(x+step*0.5,z+step*0.5)
+			# Quick reject far from any road corridor (saves ~90% of cells).
+			if L.sidewalk_sdf(c)>2.2:continue
+			var p=[Vector2(x,z),Vector2(x+step,z),Vector2(x+step,z+step),Vector2(x,z+step)]
+			var v=[L.sidewalk_sdf(p[0]),L.sidewalk_sdf(p[1]),L.sidewalk_sdf(p[2]),L.sidewalk_sdf(p[3])]
+			var inside=[v[0]<=0.,v[1]<=0.,v[2]<=0.,v[3]<=0.]
+			var mask_idx=(1 if inside[0] else 0)|(2 if inside[1] else 0)|(4 if inside[2] else 0)|(8 if inside[3] else 0)
+			if mask_idx==0:continue
+			if mask_idx==15:
+				_emit_sw_tri(verts,norms,uvs,cols,tris,p[0],p[1],p[2])
+				_emit_sw_tri(verts,norms,uvs,cols,tris,p[0],p[2],p[3])
+				continue
+			# Build clipped interior polygon(s) and wall segments along the 4 edges.
+			# Edge e connects corner e -> (e+1)%4.
+			var cross_pt=[Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO]
+			for e in 4:
+				var e2=(e+1)%4
+				if inside[e]!=inside[e2]:
+					cross_pt[e]=_edge_cross(p[e],p[e2],v[e],v[e2])
+			var cnt=(1 if inside[0] else 0)+(1 if inside[1] else 0)+(1 if inside[2] else 0)+(1 if inside[3] else 0)
+			if cnt==2 and ((inside[0] and inside[2]) or (inside[1] and inside[3])):
+				var center_in=L.sidewalk_sdf(c)<=0.
+				if inside[0] and inside[2]:
+					if center_in:
+						var poly=[p[0],cross_pt[0],cross_pt[1],p[2],cross_pt[2],cross_pt[3]]
+						for k in range(1,poly.size()-1):_emit_sw_tri(verts,norms,uvs,cols,tris,poly[0],poly[k],poly[k+1])
+						_emit_sw_wall(verts,norms,uvs,cols,tris,cross_pt[0],cross_pt[1])
+						_emit_sw_wall(verts,norms,uvs,cols,tris,cross_pt[2],cross_pt[3])
+					else:
+						_emit_sw_tri(verts,norms,uvs,cols,tris,p[0],cross_pt[0],cross_pt[3])
+						_emit_sw_tri(verts,norms,uvs,cols,tris,p[2],cross_pt[2],cross_pt[1])
+						_emit_sw_wall(verts,norms,uvs,cols,tris,cross_pt[0],cross_pt[3])
+						_emit_sw_wall(verts,norms,uvs,cols,tris,cross_pt[2],cross_pt[1])
+				else:
+					if center_in:
+						var poly=[cross_pt[0],p[1],cross_pt[1],cross_pt[2],p[3],cross_pt[3]]
+						for k in range(1,poly.size()-1):_emit_sw_tri(verts,norms,uvs,cols,tris,poly[0],poly[k],poly[k+1])
+						_emit_sw_wall(verts,norms,uvs,cols,tris,cross_pt[1],cross_pt[2])
+						_emit_sw_wall(verts,norms,uvs,cols,tris,cross_pt[3],cross_pt[0])
+					else:
+						_emit_sw_tri(verts,norms,uvs,cols,tris,p[1],cross_pt[1],cross_pt[0])
+						_emit_sw_tri(verts,norms,uvs,cols,tris,p[3],cross_pt[3],cross_pt[2])
+						_emit_sw_wall(verts,norms,uvs,cols,tris,cross_pt[1],cross_pt[0])
+						_emit_sw_wall(verts,norms,uvs,cols,tris,cross_pt[3],cross_pt[2])
+				continue
+			# All remaining 1-, 2-adjacent-, and 3-corner cases have one simple loop.
+			var poly=[]
+			var wall_pts=[]
+			for e in 4:
+				var e2=(e+1)%4
+				if inside[e]:poly.append(p[e])
+				if inside[e]!=inside[e2]:
+					poly.append(cross_pt[e])
+					wall_pts.append(cross_pt[e])
+			for k in range(1,poly.size()-1):
+				_emit_sw_tri(verts,norms,uvs,cols,tris,poly[0],poly[k],poly[k+1])
+			if wall_pts.size()==2:
+				_emit_sw_wall(verts,norms,uvs,cols,tris,wall_pts[0],wall_pts[1])
+	var data=[]
+	data.resize(Mesh.ARRAY_MAX)
+	data[Mesh.ARRAY_VERTEX]=verts
+	data[Mesh.ARRAY_NORMAL]=norms
+	data[Mesh.ARRAY_TEX_UV]=uvs
+	data[Mesh.ARRAY_COLOR]=cols
+	data[Mesh.ARRAY_INDEX]=tris
+	var mesh=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+	store_resource(mesh,"sidewalks.res")
+	print(tris.size()/3," sidewalk triangles, ",verts.size()," verts")
 
 func noise_map(freq,seed_value):
 	var noise=FastNoiseLite.new()

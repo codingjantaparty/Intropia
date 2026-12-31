@@ -52,7 +52,28 @@ static func surface(parent:Node3D):
 	tile.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(tile)
 
-	# The pool retains its own surface. The park basins are dry.
+	# Elevated 50 cm pedestrian footpath & concrete curbs along the road contour.
+	var sw_mat=ShaderMaterial.new()
+	sw_mat.shader=preload("res://island/sidewalk.gdshader")
+	sw_mat.set_shader_parameter("detail_map",preload("res://island/ground_detail.png"))
+	var sidewalks=MeshInstance3D.new()
+	sidewalks.name="RoadSidewalks"
+	sidewalks.mesh=preload("res://island/sidewalks.res")
+	sidewalks.material_override=sw_mat
+	sidewalks.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent.add_child(sidewalks)
+
+	# The pool retains its own surface; Nature Park stream, lake, and pond use coast-styled water.
+	var lake_mat=ShaderMaterial.new()
+	lake_mat.shader=preload("res://island/river_water.gdshader")
+	var lake=MeshInstance3D.new()
+	lake.name="LakeWater"
+	lake.mesh=preload("res://island/river.res")
+	lake.material_override=lake_mat
+	lake.position.y=Layout.RIVER_WATER_Y
+	lake.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(lake)
+
 	var pool_plane=PlaneMesh.new()
 	pool_plane.size=Vector2(120.0,100.0)
 	pool_plane.subdivide_width=32

@@ -17,8 +17,12 @@ var chassis:Node3D
 var wheels=[]
 var wheel_roll=0.0
 var player:Node3D
-var traffic=[] # Extra solo vehicles, parked unless driven by the player.
+var traffic=[] # Extra solo vehicles (6 taxis), parked unless driven by the player.
 var fleet=[]
+var shared_cars=[] # 20 Kamraz cars distributed across the island for any player.
+var active_car_id=-1
+var _pending_enter_vehicle:Node3D
+var _pending_enter_at=0
 var parked={}
 var seated_player:Node3D
 var people=[]
@@ -30,6 +34,9 @@ var zoom=1.0
 var speed=0.0
 const DOUBLE_TAP_SEC=0.32
 var reverse_gear=false
+var reverse_hold=0.0
+const REVERSE_HOLD_SEC=0.25
+const REVERSE_STOP_MPS=0.14
 var kinematic_handbrake_latched=false
 var space_tap_time=-10.0
 var space_ignore_hold=false
@@ -62,6 +69,10 @@ var grass_walk_pool:AudioStreamRandomizer
 var grass_run_pool:AudioStreamRandomizer
 var grass_jump_pool:AudioStreamRandomizer
 var grass_land_pool:AudioStreamRandomizer
+var water_walk_pool:AudioStreamRandomizer
+var water_run_pool:AudioStreamRandomizer
+var water_jump_pool:AudioStreamRandomizer
+var water_land_pool:AudioStreamRandomizer
 var _ground_img:Image
 var engine=AudioStreamPlayer.new()
 var engine_start_fx=AudioStreamPlayer.new()
@@ -99,6 +110,10 @@ const Gestures=preload("res://net/gestures.gd")
 const EMOTE_NAMES=["Wave","Namaste","Dance","Clap","Laugh","Sit"]
 const EMOTE_MS=[2550,2800,7100,3250,2600,0]
 var solo_action={}
+var default_table_posture=1
+var default_bench_posture=1
+var default_seat_posture=1
+const SETTINGS_PATH="user://settings.cfg"
 var rest_focus=0.0
 var solo_menu=false
 var solo_idle=Motion.new()
@@ -154,6 +169,7 @@ func setup(loading=null):
 	player=preload("res://hero.gd").new(character)
 	add_child(player)
 	car=Actors.car(self)
+	car.set_meta("car_id",0)
 	chassis=car.get_node("Body")
 	seated_player=Actors.player_driver(chassis,character)
 	if look!=Vector3i.ZERO:
@@ -163,6 +179,11 @@ func setup(loading=null):
 	shade(car,1.22,2.25)
 	if loading:await loading.stage(81.,"Preparing vehicles")
 	setup_fleet()
+	if room:
+		if not room.car_claim_result.is_connected(_on_car_claim_result):
+			room.car_claim_result.connect(_on_car_claim_result)
+		if not room.car_state_changed.is_connected(_on_car_state_changed):
+			room.car_state_changed.connect(_on_car_state_changed)
 	if loading:await loading.stage(84.,"Preparing island lighting")
 	cycle.setup(self)
 	add_child(combat)
@@ -179,6 +200,7 @@ func setup(loading=null):
 	_ground_img=g_tex.get_image()
 	if _ground_img and _ground_img.is_compressed():_ground_img.decompress()
 	walk_pool=load_foley_pool("walk",8,1.035,0.8)
+	load_table_posture()
 	run_pool=load_foley_pool("run",6,1.04,0.9)
 	jump_pool=load_foley_pool("jump",2,1.04,0.5)
 	land_pool=load_foley_pool("land",3,1.04,0.6)
@@ -186,6 +208,10 @@ func setup(loading=null):
 	grass_run_pool=load_foley_pool("grass_run",6,1.045,0.9)
 	grass_jump_pool=load_foley_pool("grass_jump",2,1.04,0.5)
 	grass_land_pool=load_foley_pool("grass_land",3,1.04,0.6)
+	water_walk_pool=load_foley_pool("water_walk",8,1.05,0.9)
+	water_run_pool=load_foley_pool("water_run",6,1.05,0.9)
+	water_jump_pool=load_foley_pool("water_jump",2,1.05,0.6)
+	water_land_pool=load_foley_pool("water_land",3,1.04,0.6)
 	shoes.stream=walk_pool if walk_pool.streams_count>0 else footfall()
 	if ResourceLoader.exists("res://audio/vehicle/engine_loop.wav"):
 		var eng_s=load("res://audio/vehicle/engine_loop.wav")
@@ -365,31 +391,27 @@ func reset():
 	engine_pitch_cur=0.8
 	driving=false
 	reverse_gear=false
+	reverse_hold=0.0
 	kinematic_handbrake_latched=false
 	space_tap_time=-10.0
 	space_ignore_hold=false
 	_paused_vels.clear()
+	_pending_enter_vehicle=null
+	_pending_enter_at=0
+	if room and active_car_id>=0:
+		var prev_v=shared_cars[active_car_id] if active_car_id<shared_cars.size() else car
+		if is_instance_valid(prev_v):room.release_car(active_car_id,prev_v.position,prev_v.rotation.y)
+	active_car_id=-1
 	parked.clear()
 	reset_fleet()
 	select_vehicle(fleet[0])
 	seated_player.hide()
 	pos=IslandLayout.Nova.START if IslandLayout.Nova.start_here and not room else Vector3(0,0,22.0)
 	ground=0.0
-	var car_pos=Vector3(4.0,0,41.5)
-	var car_yaw=PI*0.5
 	if room:
 		var spawn=room.State.initial(room.members[room.me])
 		pos=Vector3(spawn[2],0,spawn[4])
-		car_pos=Vector3(spawn[12],0,spawn[13])
-		car_yaw=spawn[14]
-	if car is RigidBody3D:
-		car.teleport(Transform3D(Basis(Vector3.UP,car_yaw),car_pos))
-		car.park()
-	else:
-		car.position=car_pos
-		car.rotation=Vector3(0,car_yaw,0)
-		chassis.transform=Transform3D.IDENTITY
-		for wheel in wheels:wheel.basis=Basis.IDENTITY
+		room.apply_all_vehicles()
 	_prev_car_xform=car.transform
 	city.reset()
 	district.update_at(pos,true)
@@ -453,6 +475,8 @@ func pause_game(flag):
 	else:
 		for vehicle in fleet:
 			if vehicle is RigidBody3D and vehicle.is_visible_in_tree():
+				var cid=int(vehicle.get_meta("car_id",-1))
+				if room and cid>=0 and room.vehicle_busy(cid):continue
 				vehicle.freeze=false
 				if _paused_vels.has(vehicle):
 					vehicle.linear_velocity=_paused_vels[vehicle][0]
@@ -519,11 +543,30 @@ func _input(e):
 	if e is InputEventKey and not e.pressed and (e.keycode==KEY_SPACE or e.physical_keycode==KEY_SPACE):
 		space_ignore_hold=false
 	if e is InputEventKey and e.pressed and not e.echo:
-		if not paused and Rest.active(solo_action) and e.keycode in [KEY_E,KEY_C,KEY_L,KEY_SPACE,KEY_Z,KEY_B,KEY_W,KEY_A,KEY_S,KEY_D]:
-			if e.keycode==KEY_L and solo_action.kind=="emote" and not solo_action.has("lie") and not solo_action.end:
-				if ground_clear(true):Rest.recline(solo_action,Time.get_ticks_msec())
-			else:Rest.rise(solo_action,Time.get_ticks_msec())
-			return
+		if not paused and Rest.active(solo_action):
+			var seat=hangouts.get_seat(solo_action.index) if solo_action.kind=="seat" else null
+			var plist=Rest.postures_for(seat)
+			if not plist.is_empty() and not solo_action.end:
+				if e.keycode==KEY_P:
+					var next_p=(int(solo_action.get("posture",0))+1)%plist.size()
+					Rest.set_posture(solo_action,next_p,Time.get_ticks_msec(),seat)
+					tell("Posture: "+plist[next_p])
+					return
+				if e.keycode in [KEY_1,KEY_2,KEY_3,KEY_4]:
+					var pick_p=e.keycode-KEY_1
+					if pick_p<plist.size() and Rest.set_posture(solo_action,pick_p,Time.get_ticks_msec(),seat):
+						tell("Posture: "+plist[pick_p])
+					return
+				if e.keycode==KEY_F:
+					var cur_p=int(solo_action.get("posture",0))
+					save_seat_posture(seat,cur_p)
+					tell("Default posture saved: "+plist[clampi(cur_p,0,plist.size()-1)])
+					return
+			if e.keycode in [KEY_E,KEY_C,KEY_L,KEY_SPACE,KEY_Z,KEY_B,KEY_W,KEY_A,KEY_S,KEY_D]:
+				if e.keycode==KEY_L and solo_action.kind=="emote" and not solo_action.has("lie") and not solo_action.end:
+					if ground_clear(true):Rest.recline(solo_action,Time.get_ticks_msec())
+				else:Rest.rise(solo_action,Time.get_ticks_msec())
+				return
 		match e.keycode:
 			KEY_ESCAPE:pause_game(not paused)
 			KEY_Q:
@@ -549,14 +592,6 @@ func _input(e):
 				tell("Back at Spawn Plaza")
 			KEY_V:
 				if not paused and riding():ride.toggle_camera(self)
-			KEY_R:
-				if paused or not driving:return
-				var shift_speed=car.linear_velocity.length() if car is RigidBody3D else absf(speed)
-				if shift_speed>=1.5:
-					tell("Stop before shifting gear")
-				else:
-					reverse_gear=not reverse_gear
-					tell("Reverse gear (W to reverse)" if reverse_gear else "Drive gear")
 			KEY_E:
 				if riding():ride.stop(self)
 				elif solo_action:
@@ -570,6 +605,15 @@ func _input(e):
 				if not social and not paused and not driving and not riding() and not city.body.down:
 					if e.keycode==KEY_L:start_solo_emote("emote",5)
 					else:try_solo_sit()
+			KEY_P:
+				if not social and not paused and not driving and not riding() and not solo_action and not city.body.down:
+					var near_seat=hangouts.get_seat(hangouts.nearest(player.position))
+					var plist=Rest.postures_for(near_seat)
+					if not plist.is_empty():
+						var cur_def=default_posture_for(near_seat)
+						var nxt=(cur_def+1)%plist.size()
+						save_seat_posture(near_seat,nxt)
+						tell("Default posture: "+plist[nxt])
 			KEY_B:
 				if not social and not paused and not driving and not riding() and not city.body.down:
 					solo_menu=not solo_menu
@@ -613,12 +657,12 @@ func _input(e):
 		if e.button_index==MOUSE_BUTTON_WHEEL_DOWN:zoom=minf(1.55,zoom+0.11)
 		if e.button_index==MOUSE_BUTTON_WHEEL_UP:zoom=maxf(0.63,zoom-0.11)
 
-func nearest_vehicle():
+func nearest_vehicle(include_busy=false):
 	var best=null
 	var distance=2.4
 	for vehicle in fleet:
-		if room and vehicle!=fleet[0]:continue
 		if not vehicle.visible:continue
+		if not include_busy and room and room.vehicle_busy(int(vehicle.get_meta("car_id",-1))):continue
 		var local=vehicle.to_local(pos)
 		var gap=Vector2(absf(local.x),absf(local.z))-Actors.size_of(vehicle)
 		var d=gap.max(Vector2.ZERO).length()
@@ -626,6 +670,99 @@ func nearest_vehicle():
 			distance=d
 			best=vehicle
 	return best
+
+func _on_car_claim_result(car_id:int,ok:bool,reason:String):
+	var vehicle=_pending_enter_vehicle
+	_pending_enter_vehicle=null
+	_pending_enter_at=0
+	if not ok:
+		tell(reason if not reason.is_empty() else "Someone is already driving this Kamraz")
+		return
+	if vehicle==null or not is_instance_valid(vehicle) or int(vehicle.get_meta("car_id",-1))!=car_id:
+		if room:room.release_car(car_id,Vector3.ZERO,0.0)
+		return
+	if driving or car_entry.active or combat.action!="" or paused or city.body.down or motion.jump_time>=0:
+		if room:room.release_car(car_id,vehicle.position,vehicle.rotation.y)
+		return
+	_begin_enter_vehicle(vehicle)
+
+func _on_car_state_changed(car_id:int,state:Dictionary):
+	if car_id<0 or car_id>=shared_cars.size():return
+	var v=shared_cars[car_id]
+	if not is_instance_valid(v):return
+	if int(state.driver)==0:
+		if active_car_id==car_id and (driving or car_entry.active):return
+		var pose=Transform3D(Basis(Vector3.UP,float(state.yaw)),Vector3(float(state.x),0.0,float(state.z)))
+		if v is RigidBody3D:
+			v.teleport(pose)
+			v.park()
+		else:
+			v.transform=pose
+		parked[v]=true
+	elif room and int(state.driver)!=room.me:
+		parked.erase(v)
+
+func on_vehicle_exited(v:Node3D):
+	if not is_instance_valid(v):return
+	parked[v]=true
+	var cid=int(v.get_meta("car_id",-1))
+	if room and cid>=0:
+		room.release_car(cid,v.position,v.rotation.y)
+	if active_car_id==cid:active_car_id=-1
+
+func _exit_tree():
+	if room:
+		if room.car_claim_result.is_connected(_on_car_claim_result):
+			room.car_claim_result.disconnect(_on_car_claim_result)
+		if room.car_state_changed.is_connected(_on_car_state_changed):
+			room.car_state_changed.disconnect(_on_car_state_changed)
+
+func _begin_enter_vehicle(vehicle:Node3D):
+	var cid=int(vehicle.get_meta("car_id",-1))
+	if not test and DisplayServer.get_name()!="headless" and CarEntry.find_door(vehicle)!=null:
+		if car_entry.start_enter(self,vehicle):
+			active_car_id=cid
+		elif room and cid>=0:
+			room.release_car(cid,vehicle.position,vehicle.rotation.y)
+		return
+	city.hijack.eject(vehicle)
+	city.damage[vehicle].coast=Vector3.ZERO
+	city.impacts.stops.erase(vehicle)
+	if city.impacts.test_vehicle==vehicle:city.impacts.test_vehicle=null
+	select_vehicle(vehicle)
+	active_car_id=cid
+	parked[car]=true
+	if car.has_node("Driver"):car.get_node("Driver").hide()
+	seated_player.show()
+	reverse_gear=false
+	reverse_hold=0.0
+	space_ignore_hold=false
+	space_tap_time=-10.0
+	if car is RigidBody3D:
+		car.controls(0.0,0.0,car.handbrake_latched,false)
+		speed=car.forward_speed()
+	else:
+		kinematic_handbrake_latched=false
+		speed=0
+	_prev_car_xform=car.transform
+	pos=car.position
+	yaw=car.rotation.y
+	driving=true
+	combat.cancel()
+	engine_ramp=0.0
+	engine_pitch_cur=0.76
+	if not test and DisplayServer.get_name()!="headless":
+		if car_enter_stream:
+			door_fx.stream=car_enter_stream
+			door_fx.volume_db=-8.5
+			door_fx.pitch_scale=randf_range(0.97,1.03)
+			door_fx.play()
+		start_engine_audio()
+	elif not test:engine.play()
+	orbit=0
+	player.visible=false
+	motion=Motion.new()
+	ground=0
 
 func select_vehicle(vehicle):
 	car=vehicle
@@ -672,11 +809,12 @@ func start_engine_audio():
 
 func play_footstep(m):
 	if test or DisplayServer.get_name()=="headless":return
-	var on_grass=is_grass_at(pos)
-	var jp=grass_jump_pool if on_grass and grass_jump_pool and grass_jump_pool.streams_count>0 else jump_pool
-	var lp=grass_land_pool if on_grass and grass_land_pool and grass_land_pool.streams_count>0 else land_pool
-	var wp=grass_walk_pool if on_grass and grass_walk_pool and grass_walk_pool.streams_count>0 else walk_pool
-	var rp=grass_run_pool if on_grass and grass_run_pool and grass_run_pool.streams_count>0 else run_pool
+	var in_water=water_depth>0.08
+	var on_grass=not in_water and is_grass_at(pos)
+	var jp=water_jump_pool if in_water and water_jump_pool and water_jump_pool.streams_count>0 else (grass_jump_pool if on_grass and grass_jump_pool and grass_jump_pool.streams_count>0 else jump_pool)
+	var lp=water_land_pool if in_water and water_land_pool and water_land_pool.streams_count>0 else (grass_land_pool if on_grass and grass_land_pool and grass_land_pool.streams_count>0 else land_pool)
+	var wp=water_walk_pool if in_water and water_walk_pool and water_walk_pool.streams_count>0 else (grass_walk_pool if on_grass and grass_walk_pool and grass_walk_pool.streams_count>0 else walk_pool)
+	var rp=water_run_pool if in_water and water_run_pool and water_run_pool.streams_count>0 else (grass_run_pool if on_grass and grass_run_pool and grass_run_pool.streams_count>0 else run_pool)
 	if m.jumped and jp and jp.streams_count>0:
 		jump_fx.stream=jp
 		jump_fx.volume_db=-10.5
@@ -747,58 +885,28 @@ func toggle_vehicle():
 					door_fx.play()
 				driving=false
 				city.body.leave(side)
+				on_vehicle_exited(car)
 				speed=0
 				return
 		tell("Park a little farther from the wall")
 	elif motion.jump_time<0:
+		if _pending_enter_vehicle!=null and Time.get_ticks_msec()-_pending_enter_at<1500:return
 		var vehicle=nearest_vehicle()
 		if vehicle==null:
-			tell("Move closer to your Kamraz and press E" if room else "Move closer to a vehicle and press E")
+			var busy_v=nearest_vehicle(true)
+			if busy_v!=null and room and room.vehicle_busy(int(busy_v.get_meta("car_id",-1))):
+				tell("Someone is already driving this Kamraz")
+			else:
+				tell("Move closer to a Kamraz and press E" if room else "Move closer to a vehicle and press E")
 			return
 		if city.damage[vehicle].hp<=0 or city.damage[vehicle].engine_dead:return
-		if not test and DisplayServer.get_name()!="headless" and CarEntry.find_door(vehicle)!=null:
-			car_entry.start_enter(self,vehicle)
+		var cid=int(vehicle.get_meta("car_id",-1))
+		if room and cid>=0:
+			_pending_enter_vehicle=vehicle
+			_pending_enter_at=Time.get_ticks_msec()
+			room.request_car_claim(cid)
 			return
-		city.hijack.eject(vehicle)
-		city.damage[vehicle].coast=Vector3.ZERO
-		city.impacts.stops.erase(vehicle)
-		if city.impacts.test_vehicle==vehicle:city.impacts.test_vehicle=null
-		select_vehicle(vehicle)
-		parked[car]=true
-		if car.has_node("Driver"):car.get_node("Driver").hide()
-		seated_player.show()
-		reverse_gear=false
-		space_ignore_hold=false
-		space_tap_time=-10.0
-		if car is RigidBody3D:
-			car.controls(0.0,0.0,car.handbrake_latched,false)
-			speed=car.forward_speed()
-		else:
-			kinematic_handbrake_latched=false
-			speed=0
-		_prev_car_xform=car.transform
-		pos=car.position
-		yaw=car.rotation.y
-		driving=true
-		combat.cancel()
-		engine_ramp=0.0
-		engine_pitch_cur=0.76
-		if not test and DisplayServer.get_name()!="headless":
-			if car_enter_stream:
-				door_fx.stream=car_enter_stream
-				door_fx.volume_db=-8.0
-				door_fx.pitch_scale=randf_range(0.97,1.03)
-				door_fx.play()
-			if engine_start_stream:
-				engine_start_fx.stream=engine_start_stream
-				engine_start_fx.volume_db=-10.5
-				engine_start_fx.pitch_scale=randf_range(0.98,1.02)
-				engine_start_fx.play()
-		if not test:engine.play()
-		orbit=0
-		player.visible=false
-		motion=Motion.new()
-		ground=0
+		_begin_enter_vehicle(vehicle)
 	else:tell("Land before entering a vehicle")
 
 const SolidContact=preload("res://sandbox/solid_contact.gd")
@@ -847,6 +955,32 @@ func vehicle_contact(vehicle,p,a,traffic_only=false,margin=0.0):
 			var normal=r.basis.x*signf(local.x) if depth.x<depth.y else r.basis.z*signf(local.z)
 			return {"other":r,"point":point-normal*size.x+Vector3.UP*.45,"normal":normal}
 	return {}
+
+func step_drive_input(dt:float,w_down:bool,s_down:bool,handbrake_active:bool)->Array:
+	var cur_spd=car.forward_speed() if car is RigidBody3D else speed
+	if handbrake_active:
+		reverse_hold=0.0
+		if cur_spd>=-REVERSE_STOP_MPS:reverse_gear=false
+		return [0,s_down]
+	if w_down:
+		reverse_hold=0.0
+		reverse_gear=false
+		return [1,false]
+	if s_down:
+		if cur_spd>REVERSE_STOP_MPS:
+			reverse_hold=0.0
+			reverse_gear=false
+			return [0,true]
+		if reverse_gear:
+			return [-1,false]
+		reverse_hold+=dt
+		if reverse_hold>=REVERSE_HOLD_SEC-0.0001:
+			reverse_gear=true
+			return [-1,false]
+		return [0,true]
+	reverse_hold=0.0
+	if cur_spd>=-REVERSE_STOP_MPS:reverse_gear=false
+	return [0,false]
 
 func move_car(dt,gas,turn,brake,service_brake=false):
 	if car is RigidBody3D:
@@ -1007,6 +1141,32 @@ func start_solo_emote(kind:String,index:int,seat_pos=null,seat_yaw=null):
 		solo_action.exit=Vector3(pos.x,ground,pos.z)
 		solo_action.from_yaw=player.rotation.y
 
+func load_table_posture():
+	var cfg=ConfigFile.new()
+	if cfg.load(SETTINGS_PATH)==OK:
+		default_table_posture=clampi(int(cfg.get_value("sitting","table_posture",default_table_posture)),0,Rest.TABLE_POSTURES.size()-1)
+		default_bench_posture=clampi(int(cfg.get_value("sitting","bench_posture",default_bench_posture)),0,Rest.BENCH_POSTURES.size()-1)
+		default_seat_posture=clampi(int(cfg.get_value("sitting","seat_posture",default_seat_posture)),0,Rest.SEAT_POSTURES.size()-1)
+
+func default_posture_for(seat)->int:
+	if Rest.table_seat(seat):return default_table_posture
+	if Rest.bench_seat(seat):return default_bench_posture
+	return default_seat_posture
+
+func save_seat_posture(seat,index:int):
+	var key="table_posture" if Rest.table_seat(seat) else ("bench_posture" if Rest.bench_seat(seat) else "seat_posture")
+	var plist=Rest.postures_for(seat)
+	if plist.is_empty():return
+	var val=clampi(index,0,plist.size()-1)
+	if Rest.table_seat(seat):default_table_posture=val
+	elif Rest.bench_seat(seat):default_bench_posture=val
+	else:default_seat_posture=val
+	if test:return
+	var cfg=ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("sitting",key,val)
+	cfg.save(SETTINGS_PATH)
+
 func try_solo_sit():
 	var idx=hangouts.nearest(player.position)
 	if idx<0:
@@ -1014,9 +1174,16 @@ func try_solo_sit():
 		return
 	var seat=hangouts.seats[idx]
 	start_solo_emote("seat",idx,seat.pos,seat.yaw)
+	if not Rest.postures_for(seat).is_empty():
+		var def_p=default_posture_for(seat)
+		solo_action.posture=def_p
+		solo_action.posture_from=def_p
+		solo_action.posture_at=solo_action.start
 
 func stop_solo_emote():
 	if Rest.active(solo_action):
+		if solo_action.kind=="seat":
+			Rest.reset_chair(hangouts.get_seat(solo_action.index))
 		pos=solo_action.exit-Vector3.UP*ground
 		player.transform=Transform3D(Basis(Vector3.UP,solo_action.from_yaw),solo_action.exit)
 	solo_action={}
@@ -1034,14 +1201,24 @@ func update_solo_emote(dt):
 	Gestures.animate(player,solo_action,now,hangouts)
 	if solo_action.kind=="seat":pos=player.position-Vector3.UP*ground
 
+static func water_speed_drag(d:float,sprinting:bool)->float:
+	if d<=0.08:return 1.0
+	if sprinting:
+		if d<=0.25:return lerpf(1.0,0.80,clampf((d-0.08)/0.17,0.0,1.0))
+		if d<=0.50:return lerpf(0.80,0.65,clampf((d-0.25)/0.25,0.0,1.0))
+		return lerpf(0.65,0.43,clampf((d-0.50)/0.35,0.0,1.0))
+	if d<=0.25:return lerpf(1.0,0.88,clampf((d-0.08)/0.17,0.0,1.0))
+	if d<=0.50:return lerpf(0.88,0.75,clampf((d-0.25)/0.25,0.0,1.0))
+	return lerpf(0.75,0.58,clampf((d-0.50)/0.35,0.0,1.0))
+
 func move_person(dt,gas,turn,sprint):
 	var direction=Vector3(turn,0,-gas).normalized().rotated(Vector3.UP,yaw+orbit)
 	var step=motion.accelerate(dt,direction,sprint)
 	var cur_d=IslandLayout.water_depth(Vector2(pos.x,pos.z))
 	water_depth=move_toward(water_depth,cur_d,dt*5.5)
-	# Realistic water drag while wading or swimming!
-	if water_depth>0.12:
-		var drag=lerpf(0.76,0.58,clampf((water_depth-0.12)/0.95,0.0,1.0))
+	# Depth-scaled water drag: heavier on sprinting than walking at waist depth.
+	if water_depth>0.08:
+		var drag=water_speed_drag(water_depth,sprint)
 		step.x*=drag
 		step.z*=drag
 	var before=pos
@@ -1067,7 +1244,7 @@ func move_person(dt,gas,turn,sprint):
 		if ripple_timer<=0.0 and not test and DisplayServer.get_name()!="headless":
 			ripple_timer=0.28 if moving else 0.72
 			spawn_water_ripple(Vector3(pos.x,0.12,pos.z),1.0 if moving else 0.78)
-	elif not test and DisplayServer.get_name()!="headless":
+	if not test and DisplayServer.get_name()!="headless":
 		play_footstep(motion)
 	# Smooth buoyancy sink & wave bobbing — head/shoulders always float cleanly above water!
 	var sink=0.0
@@ -1138,33 +1315,41 @@ func camera_update(dt):
 	cam.look_at(focus)
 	cam.fov=lerpf(cam.fov,65+absf(speed)*0.28,dt*4)
 
-# Solo keeps the additional playable vehicles at the curbs of the two avenues.
-const PARKING_Z=[-210,-160,-120,-80,82,120,155,190]
-
+# 20 shared Kamraz cars across the map (any player can drive any free car)
+# plus 6 parked taxis in solo mode only.
 func setup_fleet():
+	shared_cars=[car]
+	for i in range(1,IslandLayout.KAMRAZ_SPAWNS.size()):
+		var k=Actors.car(self)
+		k.set_meta("car_id",i)
+		shade(k,1.22,2.25)
+		shared_cars.append(k)
 	if not room:
-		for i in PARKING_Z.size():
-			var vehicle=Actors.taxi(self) if i<6 else Actors.car(self)
+		for i in IslandLayout.TAXI_SPAWNS.size():
+			var vehicle=Actors.taxi(self)
 			traffic.append(vehicle)
-			shade(vehicle,1.16 if i<6 else 1.22,2.38 if i<6 else 2.25)
-	fleet=[car]+traffic
+			shade(vehicle,1.16,2.38)
+	fleet=shared_cars+traffic
+
+func _park_at(vehicle:Node3D,vpos:Vector3,vyaw:float):
+	if vehicle is RigidBody3D:
+		vehicle.teleport(Transform3D(Basis(Vector3.UP,vyaw),vpos))
+		vehicle.park()
+	else:
+		vehicle.position=vpos
+		vehicle.rotation=Vector3(0,vyaw,0)
+		vehicle.get_node("Body").transform=Transform3D.IDENTITY
+		for wheel in ["FrontLeft","FrontRight","RearLeft","RearRight"]:
+			vehicle.get_node(wheel).basis=Basis.IDENTITY
+	parked[vehicle]=true
 
 func reset_fleet():
+	for i in shared_cars.size():
+		var sp=IslandLayout.KAMRAZ_SPAWNS[i]
+		_park_at(shared_cars[i],Vector3(float(sp[0]),0.0,float(sp[1])),float(sp[2]))
 	for i in traffic.size():
-		var vehicle=traffic[i]
-		var side=1 if i%2 else -1
-		var vpos=Vector3(side*6.9,0,PARKING_Z[i])
-		var vyaw=PI if side>0 else 0.0
-		if vehicle is RigidBody3D:
-			vehicle.teleport(Transform3D(Basis(Vector3.UP,vyaw),vpos))
-			vehicle.park()
-		else:
-			vehicle.position=vpos
-			vehicle.rotation=Vector3(0,vyaw,0)
-			vehicle.get_node("Body").transform=Transform3D.IDENTITY
-			for wheel in ["FrontLeft","FrontRight","RearLeft","RearRight"]:
-				vehicle.get_node(wheel).basis=Basis.IDENTITY
-		parked[vehicle]=true
+		var sp=IslandLayout.TAXI_SPAWNS[i]
+		_park_at(traffic[i],Vector3(float(sp[0]),0.0,float(sp[1])),float(sp[2]))
 
 func _physics_process(dt):
 	if paused or test or studio:return
@@ -1213,10 +1398,11 @@ func _physics_process(dt):
 			if _prev_car_xform.origin!=car.position:
 				city.impacts.sweep(car,_prev_car_xform,dt)
 			_prev_car_xform=car.transform
-		var accel=0 if typing else (-1 if reverse_gear else 1)*int(Input.is_key_pressed(KEY_W))
-		var service_brake=not typing and Input.is_key_pressed(KEY_S)
 		var space_down=not typing and (Input.is_physical_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_SPACE))
 		var handbrake_active=is_handbrake_latched() or (space_down and not space_ignore_hold)
+		var drive_cmd=step_drive_input(dt,not typing and Input.is_key_pressed(KEY_W),not typing and Input.is_key_pressed(KEY_S),handbrake_active)
+		var accel=drive_cmd[0]
+		var service_brake=drive_cmd[1]
 		move_car(dt,accel,turn,handbrake_active,service_brake)
 	elif social and social.busy():pass
 	elif solo_action:
@@ -1232,7 +1418,7 @@ func _physics_process(dt):
 	if driving and city.damage[car].hp>0 and not city.damage[car].engine_dead:
 		engine_ramp=minf(1.0,engine_ramp+dt*1.65)
 		var spd_t=clampf(absf(speed)/36.0,0.0,1.0)
-		var gas_on=not typing and Input.is_key_pressed(KEY_W)
+		var gas_on=not typing and (Input.is_key_pressed(KEY_W) or (reverse_gear and Input.is_key_pressed(KEY_S)))
 		var target_vol=-20.0+spd_t*9.5+(2.0 if gas_on else 0.0)
 		engine.volume_db=lerpf(-46.0,target_vol,engine_ramp)
 		var target_pitch=0.76+spd_t*1.12+(0.09 if gas_on else 0.0)
@@ -1304,8 +1490,8 @@ func verify():
 	for _i in 4:await get_tree().physics_frame
 	await verify_vehicle_entry()
 	verify_cycle()
-	assert(car.name=="Kamraz" and car is RigidBody3D and wheels.size()==4 and traffic.size()==8)
-	for compact in [car,traffic[6],traffic[7]]:
+	assert(car.name=="Kamraz" and car is RigidBody3D and wheels.size()==4 and shared_cars.size()==20 and traffic.size()==6)
+	for compact in shared_cars:
 		assert(compact is RigidBody3D and compact.get_meta("compact") and compact.get_node("Body").mesh==car.get_node("Body").mesh)
 		assert(absf(compact.position.y)<0.03)
 		for wi in ["FrontLeft","FrontRight","RearLeft","RearRight"].size():
@@ -1317,28 +1503,29 @@ func verify():
 	for i in traffic.size():
 		var vehicle=traffic[i]
 		assert(vehicle is RigidBody3D and not vehicle.has_node("Driver") and parked.has(vehicle))
-		if i<6:
-			assert(vehicle.get_meta("source_scene",vehicle.scene_file_path)=="res://vehicles/taxi.glb")
-			assert(vehicle.get_meta("taxi",false))
-			assert(absf(vehicle.position.y)<0.03)
-			for wi in ["FrontLeft","FrontRight","RearLeft","RearRight"].size():
-				var wheel=["FrontLeft","FrontRight","RearLeft","RearRight"][wi]
-				var node=vehicle.get_node(wheel)
-				assert(absf(vehicle.axles[wi].rest.origin.y-Actors.TAXI_RADIUS)<.002)
-				assert((node.position.z<0)==wheel.begins_with("Front"))
-				assert((node.position.x<0)==wheel.ends_with("Left"))
+		assert(vehicle.get_meta("source_scene",vehicle.scene_file_path)=="res://vehicles/taxi.glb")
+		assert(vehicle.get_meta("taxi",false))
+		assert(absf(vehicle.position.y)<0.03)
+		for wi in ["FrontLeft","FrontRight","RearLeft","RearRight"].size():
+			var wheel=["FrontLeft","FrontRight","RearLeft","RearRight"][wi]
+			var node=vehicle.get_node(wheel)
+			assert(absf(vehicle.axles[wi].rest.origin.y-Actors.TAXI_RADIUS)<.002)
+			assert((node.position.z<0)==wheel.begins_with("Front"))
+			assert((node.position.x<0)==wheel.ends_with("Left"))
 	verify_empty_streets()
-	assert(not free_walk(traffic[6].position) and not car_clear(traffic[7].position,0))
+	assert(not free_walk(shared_cars[1].position) and not car_clear(shared_cars[2].position,0))
+	select_vehicle(shared_cars[2])
 	move_car(1.0/60,1,1,false)
 	for _i in 12:await get_tree().physics_frame
 	assert(wheels[0].basis!=wheels[2].basis and wheels[2].basis!=Basis.IDENTITY)
 	reset()
 	await get_tree().physics_frame
-	print("PASS: Kamraz, front steering, wheel rotation, six empty taxis, two parked cars")
+	print("PASS: 20 Kamraz, front steering, wheel rotation, six empty taxis")
 	verify_combat()
 	verify_movement()
 	reset()
 	await get_tree().physics_frame
+	select_vehicle(shared_cars[2])
 	pos=car.position+car.basis.x*-2.2
 	toggle_vehicle()
 	assert(driving)
@@ -1528,7 +1715,7 @@ func verify_cycle():
 	cycle.hours=23.5
 	cycle.advance(180.0)
 	assert(cycle.clock_text()=="00:30" and cycle.period()=="NIGHT")
-	assert(cycle.light_level==1 and cycle.fixtures.size()>0 and cycle.fixtures.size()<48 and cycle.headlights.size()==18)
+	assert(cycle.light_level==1 and cycle.fixtures.size()>0 and cycle.fixtures.size()<48 and cycle.headlights.size()==fleet.size()*2)
 	assert(cycle.headlights[0].visible and cycle.fixtures[0].visible)
 	cycle.advance(4320)
 	assert(cycle.clock_text()=="00:30")
@@ -1570,5 +1757,5 @@ func verify_vehicle_entry():
 		assert(vehicle.position==stop)
 	reset()
 	await get_tree().physics_frame
-	assert(parked.size()==traffic.size() and car==fleet[0])
-	print("PASS: E enters, drives, exits and parks all nine vehicles and reset restores parking")
+	assert(parked.size()==fleet.size() and car==fleet[0])
+	print("PASS: E enters, drives, exits and parks all %d vehicles and reset restores parking"%fleet.size())

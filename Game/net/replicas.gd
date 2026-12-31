@@ -44,18 +44,16 @@ func sync_roster():
 func correct():
 	if not room.running or g.is_queued_for_deletion():return
 	var f=room.samples[room.me]
-	# Keep the driver's controls local while restoring the last admitted pose.
-	var restored=Transform3D(Basis(Vector3.UP,f[14]),Vector3(f[12],0,f[13]))
-	if g.car is RigidBody3D:
-		g.car.teleport(restored)
-		if not bool(f[11]):g.car.park()
-	else:
-		g.car.position=restored.origin
-		g.car.rotation.y=f[14]
-	g.city.damage[g.car].coast=Vector3.ZERO
+	g.driving=bool(f[11])
+	if g.driving and is_instance_valid(g.car):
+		var restored=Transform3D(Basis(Vector3.UP,f[14]),Vector3(f[12],0,f[13]))
+		if g.car is RigidBody3D:g.car.teleport(restored)
+		else:
+			g.car.position=restored.origin
+			g.car.rotation.y=f[14]
+		g.city.damage[g.car].coast=Vector3.ZERO
 	g.speed=0
 	g.pos=Vector3(f[2],0,f[4])
-	g.driving=bool(f[11])
 	g.ground=0. if g.driving else g.combat.floor_y(Vector3(f[2],f[3],f[4]))
 	g.player.position=g.pos+Vector3.UP*g.ground
 	g.seated_player.visible=g.driving
@@ -67,13 +65,9 @@ func correct():
 	g.city.body.reset()
 	g.camera_update(0)
 
-func spawn(id):
-	var root=Node3D.new()
-	g.add_child(root)
-	var human=Hero.new(room.members[id].character)
-	root.add_child(human)
-	Avatar.apply(human,room.members[id].look)
-	var vehicle=Actors.car(root,false)
+func _ensure_fallback_vehicle(r):
+	if is_instance_valid(r.vehicle):return r.vehicle
+	var vehicle=Actors.car(r.root,false)
 	var body=vehicle.get_node("Body")
 	var body_meshes=[]
 	for mesh in vehicle.find_children("*","MeshInstance3D",true,false):
@@ -82,9 +76,33 @@ func spawn(id):
 	var wheels=[]
 	for path in ["FrontLeft","FrontRight","RearLeft","RearRight"]:
 		wheels.append(vehicle.get_node(path))
+	r.vehicle=vehicle
+	r.body=body
+	r.body_meshes=body_meshes
+	r.wheels=wheels
+	return vehicle
+
+func active_vehicle(id):
+	var cid=room.driver_car_id(id)
+	if cid>=0 and cid<g.shared_cars.size() and is_instance_valid(g.shared_cars[cid]):
+		return g.shared_cars[cid]
+	if replicas.has(id) and is_instance_valid(replicas[id].vehicle):
+		return replicas[id].vehicle
+	return null
+
+func active_body(id):
+	var v=active_vehicle(id)
+	return v.get_node_or_null("Body") if is_instance_valid(v) else null
+
+func spawn(id):
+	var root=Node3D.new()
+	g.add_child(root)
+	var human=Hero.new(room.members[id].character)
+	root.add_child(human)
+	Avatar.apply(human,room.members[id].look)
 	var tag=Avatar.tag(root,room.members[id].nick)
-	replicas[id]={"root":root,"rig":human,"vehicle":vehicle,"body":body,"body_meshes":body_meshes,
-		"label":tag,"m":Motion.new(),"key":-1,"sample":-1,"age":0.,"driving":false,"wheels":wheels,
+	replicas[id]={"root":root,"rig":human,"vehicle":null,"body":null,"body_meshes":[],
+		"label":tag,"m":Motion.new(),"key":-1,"sample":-1,"age":0.,"driving":false,"shared_id":-1,"wheels":[],
 		"roll":0.,"last_steer":99.0,"shadow_on":true,"idle_at":0.0,
 		"shadow":g.shade(root,.49,.33)}
 
@@ -105,66 +123,98 @@ func _process(dt):
 			if created:continue
 			spawn(id)
 			created=true
-		render(replicas[id],room.samples[id],dt,room.social.actions.has(id))
+		render(id,replicas[id],room.samples[id],dt,room.social.actions.has(id))
 	g.social.update(dt)
 	g.voice.update(dt)
 
-func render(r,f,dt,anchored):
-	var car=r.vehicle
+func _drive_shared_car(car:Node3D,target:Vector3,yaw:float,spd:float,steer:float,snap:bool,r,dt:float):
+	if car is RigidBody3D:
+		car.freeze=true
+		car.collision_layer=32 # Vehicle.FLEET
+		car.collision_mask=0
+		car.linear_velocity=Vector3.ZERO
+		car.angular_velocity=Vector3.ZERO
+	var k_car=1.0 if snap or car.position.distance_squared_to(target)>100 else 1.-exp(-dt*18)
+	car.position=car.position.lerp(target,k_car)
+	car.rotation.y=lerp_angle(car.rotation.y,yaw,k_car)
+	if absf(spd)>.01 or absf(steer-r.last_steer)>.005 or snap:
+		r.roll=wrapf(r.roll-spd*dt/Actors.KAMRAZ_RADIUS,-PI,PI)
+		r.last_steer=steer
+		var roll_b=Basis(Vector3.RIGHT,r.roll)
+		var steer_b=Basis(Vector3.UP,steer)*roll_b
+		for wn in [["FrontLeft",steer_b],["FrontRight",steer_b],["RearLeft",roll_b],["RearRight",roll_b]]:
+			var node=car.get_node_or_null(wn[0])
+			if node:node.basis=wn[1]
+
+func render(id,r,f,dt,anchored):
 	var human=r.rig
 	var feet=Vector3(f[2],f[3],f[4])
 	var target=Vector3(f[12],0,f[13])
 	var snap=r.key!=f[0]
 	r.key=f[0]
-	# Quality-scaled visibility ranges keep crowded 20-50 player rooms smooth.
 	var car_range_sq=[1444.0,2304.0,3600.0][g.quality]
 	var human_range_sq=[900.0,1600.0,2500.0][g.quality]
-	# Fill the interval between driving packets with a short, bounded step.
-	# Stop projecting on packet loss, exit, braking to rest or a new spawn.
 	if snap or r.sample!=f[1]:
 		r.sample=f[1]
 		r.age=0.
 	else:r.age=minf(.065,r.age+dt)
-	if f[11] and absf(f[15])>.1:
+	var is_driving=bool(f[11]) and not anchored
+	if is_driving and absf(f[15])>.1:
 		target+=Vector3.FORWARD.rotated(Vector3.UP,f[14])*f[15]*r.age
-	var car_d2=target.distance_squared_to(g.pos)
-	car.visible=car_d2<car_range_sq
-	if car.visible:
-		var k_car=1.0 if snap or car.position.distance_squared_to(target)>100 else 1.-exp(-dt*18)
-		car.position=car.position.lerp(target,k_car)
-		car.rotation.y=lerp_angle(car.rotation.y,f[14],k_car)
-		var want_shadow=g.quality>0 and car_d2<(484.0 if g.quality==1 else 900.0)
-		if r.shadow_on!=want_shadow:
-			r.shadow_on=want_shadow
-			var mode=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if want_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			for bm in r.body_meshes:bm.cast_shadow=mode
-		if absf(f[15])>.01 or absf(f[16]-r.last_steer)>.005 or snap:
-			r.roll=wrapf(r.roll-f[15]*dt/Actors.KAMRAZ_RADIUS,-PI,PI)
-			r.last_steer=f[16]
-			var roll_b=Basis(Vector3.RIGHT,r.roll)
-			var steer_b=Basis(Vector3.UP,f[16])*roll_b
-			r.wheels[0].basis=steer_b
-			r.wheels[1].basis=steer_b
-			r.wheels[2].basis=roll_b
-			r.wheels[3].basis=roll_b
+	var shared_cid=room.driver_car_id(id)
+	var car:Node3D=null
+	var body:Node3D=null
+	if is_driving and shared_cid>=0 and shared_cid<g.shared_cars.size():
+		car=g.shared_cars[shared_cid]
+		body=car.get_node_or_null("Body")
+		if is_instance_valid(r.vehicle):r.vehicle.hide()
+		_drive_shared_car(car,target,f[14],f[15],f[16],snap or r.shared_id!=shared_cid,r,dt)
+	elif is_driving:
+		car=_ensure_fallback_vehicle(r)
+		body=r.body
+		var car_d2=target.distance_squared_to(g.pos)
+		car.visible=car_d2<car_range_sq
+		if car.visible:
+			var k_car=1.0 if snap or car.position.distance_squared_to(target)>100 else 1.-exp(-dt*18)
+			car.position=car.position.lerp(target,k_car)
+			car.rotation.y=lerp_angle(car.rotation.y,f[14],k_car)
+			var want_shadow=g.quality>0 and car_d2<(484.0 if g.quality==1 else 900.0)
+			if r.shadow_on!=want_shadow:
+				r.shadow_on=want_shadow
+				var mode=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if want_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				for bm in r.body_meshes:bm.cast_shadow=mode
+			if absf(f[15])>.01 or absf(f[16]-r.last_steer)>.005 or snap:
+				r.roll=wrapf(r.roll-f[15]*dt/Actors.KAMRAZ_RADIUS,-PI,PI)
+				r.last_steer=f[16]
+				var roll_b=Basis(Vector3.RIGHT,r.roll)
+				var steer_b=Basis(Vector3.UP,f[16])*roll_b
+				r.wheels[0].basis=steer_b
+				r.wheels[1].basis=steer_b
+				r.wheels[2].basis=roll_b
+				r.wheels[3].basis=roll_b
+		else:
+			car.position=target
+			car.rotation.y=f[14]
 	else:
-		car.position=target
-		car.rotation.y=f[14]
-	if r.driving!=(bool(f[11]) and not anchored):
+		if is_instance_valid(r.vehicle):r.vehicle.hide()
+	var seat_id=shared_cid if (is_driving and shared_cid>=0) else -1
+	if r.driving!=is_driving or r.shared_id!=seat_id:
 		snap=true
-		r.driving=bool(f[11]) and not anchored
-		if r.driving:
-			human.reparent(r.body,false)
+		r.driving=is_driving
+		r.shared_id=seat_id
+		if r.driving and is_instance_valid(body):
+			human.reparent(body,false)
 			human.pose(Motion.new(),0)
 			Actors.seat_pose(human)
 		else:
 			human.reparent(r.root,false)
 			human.transform=Transform3D.IDENTITY
 			human.grip(false)
-	if r.driving:
-		human.visible=car.visible
-		r.label.visible=car.visible
-		if car.visible:
+	if r.driving and is_instance_valid(car):
+		var shown=car.visible and target.distance_squared_to(g.pos)<car_range_sq
+		human.visible=shown
+		r.label.visible=shown
+		if shown:
 			r.label.position=car.position+Vector3.UP*2.32
 			r.label.pixel_size=clampf(car.position.distance_to(g.cam.global_position)*.00069,.0012,.018)
 		r.shadow.hide()

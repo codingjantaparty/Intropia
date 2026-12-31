@@ -10,6 +10,58 @@ const STATE_WIDTH = 17;
 const MAP_LIMIT = 320.0;
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
+// Exact mirror of Game/island/layout.gd KAMRAZ_SPAWNS (20 shared cars)
+const KAMRAZ_SPAWNS = [
+  [-16.48, 40.80, 1.1868],
+  [20.66, -38.85, -2.0595],
+  [5.40, -134.16, 0.0000],
+  [5.40, -226.96, 0.0000],
+  [5.40, 94.84, 0.0000],
+  [5.40, 152.56, 0.0000],
+  [-5.40, 219.16, -3.1416],
+  [-123.53, -20.51, 1.4277],
+  [-219.35, -24.21, -1.7139],
+  [123.53, -20.51, 1.7139],
+  [219.35, -24.21, -1.4277],
+  [-78.49, 70.42, 2.3444],
+  [-123.00, 161.00, -3.1416],
+  [-113.00, 227.00, 0.0000],
+  [78.49, 70.42, 0.7972],
+  [123.00, 161.00, 0.0000],
+  [113.00, 230.00, -3.1416],
+  [-169.84, 103.40, 1.5708],
+  [-239.50, 112.60, -1.5708],
+  [186.04, 112.60, -1.5708],
+];
+
+function createVehicles() {
+  return KAMRAZ_SPAWNS.map(([x, z, yaw]) => ({ x, z, yaw, driver: 0 }));
+}
+
+function driverCarId(room, peerId) {
+  for (let i = 0; i < room.vehicles.length; i++) {
+    if (room.vehicles[i].driver === peerId) return i;
+  }
+  return -1;
+}
+
+function releaseVehicle(room, carId, x, z, yaw) {
+  if (carId < 0 || carId >= room.vehicles.length) return;
+  const cx = Math.max(-MAP_LIMIT, Math.min(MAP_LIMIT, Number(x) || 0));
+  const cz = Math.max(-MAP_LIMIT, Math.min(MAP_LIMIT, Number(z) || 0));
+  const cy = wrapAngle(Number(yaw) || 0);
+  room.vehicles[carId] = { x: cx, z: cz, yaw: cy, driver: 0 };
+  broadcastJson(room, { type: "car_state", car_id: carId, ...room.vehicles[carId] });
+}
+
+function releaseDriverVehicles(room, peerId) {
+  for (let i = 0; i < room.vehicles.length; i++) {
+    if (room.vehicles[i].driver === peerId) {
+      releaseVehicle(room, i, room.vehicles[i].x, room.vehicles[i].z, room.vehicles[i].yaw);
+    }
+  }
+}
+
 const config = {
   maxPlayersPerRoom: Math.max(2, Math.min(150, Number(process.env.MAX_PLAYERS_PER_ROOM || 50))),
   maxRooms: Math.max(1, Math.min(100, Number(process.env.MAX_ROOMS || 25))),
@@ -106,9 +158,7 @@ function initialSample(slot, key) {
   const px = Math.cos(ang) * 32.5;
   const pz = Math.sin(ang) * 32.5;
   const yaw = wrapAngle(Math.atan2(px, pz));
-  const cx = Math.cos(ang) * 36.5;
-  const cz = Math.sin(ang) * 36.5;
-  return [key, 0, px, 0, pz, yaw, 0, 0.22, -1, 1, 0, 0, cx, cz, ang, 0, 0];
+  return [key, 0, px, 0, pz, yaw, 0, 0.22, -1, 1, 0, 0, px, pz, yaw, 0, 0];
 }
 
 function dist3(a, b) {
@@ -140,6 +190,8 @@ function getOrCreateRoom(rawTitle) {
       memberGroup: new Map(),// id -> gid
       peerStates: new Map(), // id -> { opted, muted, speaking }
       voiceInvites: new Map(),
+      vehicles: createVehicles(),
+      radarTick: 0,
       reports: [],
     };
     rooms.set(key, r);
@@ -282,6 +334,7 @@ function removePeer(room, id) {
   const leaving = room.peers.get(id);
   if (!leaving) return;
   unloadRiders(room, id);
+  releaseDriverVehicles(room, id);
   if (room.actions.has(id)) releaseAction(room, id, true);
   const inv = room.invitations.get(id);
   if (inv) {
@@ -606,7 +659,21 @@ wss.on("connection", (ws, req) => {
           pinSample(dst, a.pos, a.yaw);
         }
       }
-      if (wasDriving && dst[11] === 0) unloadRiders(myRoom, myId);
+      if (wasDriving && dst[11] === 0) {
+        unloadRiders(myRoom, myId);
+        const cid = driverCarId(myRoom, myId);
+        if (cid >= 0) {
+          const cv = myRoom.vehicles[cid];
+          releaseVehicle(myRoom, cid, cv.x, cv.z, cv.yaw);
+        }
+      } else if (dst[11] === 1) {
+        const cid = driverCarId(myRoom, myId);
+        if (cid >= 0) {
+          myRoom.vehicles[cid].x = dst[12];
+          myRoom.vehicles[cid].z = dst[13];
+          myRoom.vehicles[cid].yaw = dst[14];
+        }
+      }
       return;
     }
 
@@ -676,6 +743,7 @@ wss.on("connection", (ws, req) => {
         actions: actionsObj,
         revisions: revsObj,
         peer_states: statesObj,
+        vehicles: room.vehicles,
         ...serializeGroups(room),
         now: Date.now(),
       });
@@ -694,10 +762,43 @@ wss.on("connection", (ws, req) => {
     } else if (msg.type === "spawn") {
       if (Date.now() - peer.born < 800) return;
       unloadRiders(myRoom, myId);
+      releaseDriverVehicles(myRoom, myId);
       if (myRoom.actions.has(myId)) releaseAction(myRoom, myId, true);
       peer.key = (++myRoom.serial) * KEY_STRIDE + peer.slot;
       peer.sample = initialSample(peer.slot, peer.key);
       broadcastRoster(myRoom);
+    } else if (msg.type === "car_claim") {
+      const cid = Number(msg.car_id);
+      if (!Number.isInteger(cid) || cid < 0 || cid >= myRoom.vehicles.length) {
+        return sendJson(ws, { type: "car_claim_res", car_id: cid, ok: false, reason: "Invalid vehicle" });
+      }
+      if (myRoom.actions.has(myId)) {
+        return sendJson(ws, { type: "car_claim_res", car_id: cid, ok: false, reason: "Finish your current action first" });
+      }
+      const v = myRoom.vehicles[cid];
+      if (v.driver !== 0 && v.driver !== myId) {
+        return sendJson(ws, { type: "car_claim_res", car_id: cid, ok: false, reason: "Someone is already driving this Kamraz" });
+      }
+      const dist = Math.hypot(peer.sample[2] - v.x, peer.sample[4] - v.z);
+      if (dist > 7.5) {
+        return sendJson(ws, { type: "car_claim_res", car_id: cid, ok: false, reason: "Move closer to this Kamraz" });
+      }
+      const prev = driverCarId(myRoom, myId);
+      if (prev >= 0 && prev !== cid) {
+        releaseVehicle(myRoom, prev, myRoom.vehicles[prev].x, myRoom.vehicles[prev].z, myRoom.vehicles[prev].yaw);
+      }
+      v.driver = myId;
+      peer.sample[12] = v.x; peer.sample[13] = v.z; peer.sample[14] = v.yaw;
+      broadcastJson(myRoom, { type: "car_state", car_id: cid, ...v });
+      sendJson(ws, { type: "car_claim_res", car_id: cid, ok: true, reason: "" });
+    } else if (msg.type === "car_release") {
+      const cid = Number(msg.car_id);
+      if (!Number.isInteger(cid) || cid < 0 || cid >= myRoom.vehicles.length) return;
+      const v = myRoom.vehicles[cid];
+      if (v.driver !== myId) return;
+      const x = Number(msg.x), z = Number(msg.z), yaw = Number(msg.yaw);
+      const valid = Number.isFinite(x) && Number.isFinite(z) && Number.isFinite(yaw) && Math.hypot(x - v.x, z - v.z) <= 12.0;
+      releaseVehicle(myRoom, cid, valid ? x : v.x, valid ? z : v.z, valid ? yaw : v.yaw);
     } else if (msg.type === "chat") {
       const now = Date.now();
       if (now - peer.lastChat < 550) return;
@@ -784,10 +885,28 @@ function runTick() {
       }
     } else {
       // AOI culling for large 17-150 player rooms: skip self and players > 110 m away.
+      // Also emit a compact ~1 Hz radar update with all players for the minimap tracker.
+      room.radarTick = (room.radarTick + 1) % 12;
+      const sendRadar = room.radarTick === 0;
       const entries = Array.from(room.peers.entries());
+      const radarPayload = sendRadar ? JSON.stringify({
+        type: "radar",
+        p: entries.map(([oid, op]) => {
+          const os = op.sample;
+          const drv = os[11] === 1;
+          return [
+            oid,
+            Math.round((drv ? os[12] : os[2]) * 10) / 10,
+            Math.round((drv ? os[13] : os[4]) * 10) / 10,
+            Math.round((drv ? os[14] : os[5]) * 100) / 100,
+            drv ? 1 : 0,
+          ];
+        }),
+      }) : null;
       for (let a = 0; a < entries.length; a++) {
         const [id, p] = entries[a];
         if (p.ws.readyState !== 1 || p.ws.bufferedAmount > WS_BACKPRESSURE_MAX) continue;
+        if (radarPayload) wsSend(p.ws, radarPayload);
         const px = p.sample[2], pz = p.sample[4];
         const act = room.actions.get(id);
         let offset = 0;
