@@ -1,0 +1,6 @@
+Ferris Wheel adaptation for Intropia (sponsor logos removed, baked animation stripped for procedural rotation, texture re-encoded to JPEG, saved under Game/island/rides/ferris_wheel.glb).
+
+Wheel Of Brisbane Ferris Wheel (Low-Poly) [FREE]
+Jotrain Models (https://sketchfab.com/Jotrain)
+https://sketchfab.com/3d-models/wheel-of-brisbane-ferris-wheel-low-poly-free-6e6178b07a594385a60452f7c1319493
+SKETCHFAB Standard (https://sketchfab.com/licenses)

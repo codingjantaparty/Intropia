@@ -37,8 +37,11 @@ var _prev_car_xform=Transform3D.IDENTITY
 var _paused_vels={}
 const Motion=preload("res://motion.gd")
 var motion=Motion.new()
+const RideCtrl=preload("res://ride_ctrl.gd")
+var ride=RideCtrl.new()
 var ground=0.0
 var driving=false
+func riding()->bool:return ride.active
 var paused=false
 var quality=2
 var cycle=preload("res://day_cycle.gd").new()
@@ -86,6 +89,7 @@ var test=false
 var debug_combat=false
 var frames=0
 const IslandLayout=preload("res://island/layout.gd")
+const IslandTerrain=preload("res://island/terrain.gd")
 var water_depth=0.0
 var water_bob=0.0
 var ripple_timer=0.0
@@ -171,7 +175,7 @@ func setup(loading=null):
 	add_child(shoes)
 	add_child(jump_fx)
 	if loading:await loading.stage(86.,"Preparing sound")
-	var g_tex:Texture2D=preload("res://island/ground.png")
+	var g_tex:Texture2D=preload("res://island/terrain_weights.png")
 	_ground_img=g_tex.get_image()
 	if _ground_img and _ground_img.is_compressed():_ground_img.decompress()
 	walk_pool=load_foley_pool("walk",8,1.035,0.8)
@@ -299,7 +303,8 @@ func _road_union_sdf(p:Vector2)->float:
 	return lerpf(d_segs,d_ring,h)-1.5*h*(1.0-h)
 
 func is_grass_at(p:Vector3)->bool:
-	if ground>0.25 or water_depth>0.08 or _ground_img==null:return false
+	if water_depth>0.08 or _ground_img==null:return false
+	if ground>preload("res://island/terrain.gd").height(Vector2(p.x,p.z))+.1:return false
 	var p2=Vector2(p.x,p.z)
 	if IslandLayout.island_sdf(p2)>-14.0 or IslandLayout.water_depth(p2)>0.08:return false
 	if _road_union_sdf(p2)<3.4:return false
@@ -308,7 +313,7 @@ func is_grass_at(p:Vector3)->bool:
 	var px=clampi(int((p.x/IslandLayout.MAP_SPAN+0.5)*w),0,w-1)
 	var py=clampi(int((p.z/IslandLayout.MAP_SPAN+0.5)*h),0,h-1)
 	var c=_ground_img.get_pixel(px,py)
-	return c.g>c.r*1.12 and c.g>c.b*1.18
+	return c.r>.5
 
 # Fallback synthesized footstep if character WAV assets are absent.
 func footfall():
@@ -368,7 +373,8 @@ func reset():
 	reset_fleet()
 	select_vehicle(fleet[0])
 	seated_player.hide()
-	pos=Vector3(0,0,22.0)
+	pos=IslandLayout.Nova.START if IslandLayout.Nova.start_here and not room else Vector3(0,0,22.0)
+	ground=0.0
 	var car_pos=Vector3(4.0,0,41.5)
 	var car_yaw=PI*0.5
 	if room:
@@ -392,6 +398,9 @@ func reset():
 	player.visible=true
 	player.rotation=Vector3.ZERO
 	yaw=0 if not room else atan2(pos.x,pos.z)
+	if IslandLayout.Nova.start_here and not room:
+		yaw=-PI/2.
+		player.rotation.y=yaw
 	orbit=0
 	pitch=0.095
 	zoom=1
@@ -506,7 +515,7 @@ func _input(e):
 	if studio:
 		studio.handle(e)
 		return
-	if not paused and not driving and not city.body.down and not solo_menu and not solo_action and not (social and social.busy()):combat.handle(e)
+	if not paused and not driving and not riding() and not city.body.down and not solo_menu and not solo_action and not (social and social.busy()):combat.handle(e)
 	if e is InputEventKey and not e.pressed and (e.keycode==KEY_SPACE or e.physical_keycode==KEY_SPACE):
 		space_ignore_hold=false
 	if e is InputEventKey and e.pressed and not e.echo:
@@ -531,12 +540,15 @@ func _input(e):
 				get_window().mode=Window.MODE_FULLSCREEN if get_window().mode==Window.MODE_WINDOWED else Window.MODE_WINDOWED
 			KEY_T:
 				if paused:return
+				if riding():ride.stop(self,true)
 				stop_solo_emote()
 				if room:
 					room.request_spawn()
 					return
 				reset()
 				tell("Back at Spawn Plaza")
+			KEY_V:
+				if not paused and riding():ride.toggle_camera(self)
 			KEY_R:
 				if paused or not driving:return
 				var shift_speed=car.linear_velocity.length() if car is RigidBody3D else absf(speed)
@@ -546,27 +558,29 @@ func _input(e):
 					reverse_gear=not reverse_gear
 					tell("Reverse gear (W to reverse)" if reverse_gear else "Drive gear")
 			KEY_E:
-				if solo_action:
+				if riding():ride.stop(self)
+				elif solo_action:
 					stop_solo_emote()
 				elif not paused and not city.body.down and not city.stall.interact(city):toggle_vehicle()
 			KEY_Z:
-				if not social and not paused and not driving and not city.body.down:
+				if not social and not paused and not driving and not riding() and not city.body.down:
 					if solo_action.get("kind","")=="emote" and solo_action.get("index",-1)==2:stop_solo_emote()
 					else:start_solo_emote("emote",2)
 			KEY_C,KEY_L:
-				if not social and not paused and not driving and not city.body.down:
+				if not social and not paused and not driving and not riding() and not city.body.down:
 					if e.keycode==KEY_L:start_solo_emote("emote",5)
 					else:try_solo_sit()
 			KEY_B:
-				if not social and not paused and not driving and not city.body.down:
+				if not social and not paused and not driving and not riding() and not city.body.down:
 					solo_menu=not solo_menu
 			KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6:
-				if solo_menu and not social and not paused and not driving:
+				if solo_menu and not social and not paused and not driving and not riding():
 					solo_menu=false
 					start_solo_emote("emote",e.keycode-KEY_1)
 			KEY_H:
 				if driving and not paused:horn.play()
 			KEY_SPACE:
+				if riding():return
 				if solo_action:stop_solo_emote()
 				if driving and not paused:
 					var now=Time.get_ticks_usec()/1000000.0
@@ -580,6 +594,7 @@ func _input(e):
 						space_tap_time=now
 				elif not driving and not paused and not city.body.down:motion.request_jump()
 	if paused:return
+	if ride.handle_input(e):return
 	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and solo_menu and not social:
 		var mx=hud.size.x*.5-208
 		for i in EMOTE_NAMES.size():
@@ -710,7 +725,8 @@ func toggle_vehicle():
 			p.y=0.0
 			if clear_at(p,0.35) and free_walk(p):
 				pos=p
-				player.position=p
+				ground=combat.floor_y(p)
+				player.position=p+Vector3.UP*ground
 				player.rotation.y=yaw
 				player.pose(motion,0)
 				player.visible=true
@@ -791,6 +807,9 @@ func clear_at(p,r,use_height=false):
 	return SolidContact.normal(p,r,false,false,use_height)==Vector3.ZERO
 
 func free_walk(p):
+	var from_y=combat.floor_y(pos) if driving else ground
+	var next_y=combat.floor_y(Vector3(p.x,from_y,p.z))
+	if absf(next_y-from_y)>0.90:return false
 	for npc in combat.targets:
 		if not combat.world.hurtboxes.has(npc.get_instance_id()):continue
 		var offset=(p-npc.position).slide(Vector3.UP)
@@ -804,7 +823,7 @@ func free_walk(p):
 		var local=vehicle.to_local(p)
 		var half=Actors.size_of(vehicle)+Vector2(.28,.28)
 		if absf(local.x)<half.x and absf(local.z)<half.y:return false
-	return clear_at(p,.34)
+	return clear_at(Vector3(p.x,next_y,p.z),.34,next_y>0.25)
 
 func car_clear(p,a):
 	return vehicle_contact(car,p,a).is_empty()
@@ -910,6 +929,7 @@ func move_car(dt,gas,turn,brake,service_brake=false):
 		else:
 			speed*=-.19
 			spring=clampf(closing*.044,0,.64)
+	pos.y=combat.floor_y(Vector3(pos.x,0.,pos.z))
 	car.position=pos
 	car.rotation.y=yaw
 	if before.origin!=pos:city.impacts.sweep(car,before,dt)
@@ -988,7 +1008,7 @@ func start_solo_emote(kind:String,index:int,seat_pos=null,seat_yaw=null):
 		solo_action.from_yaw=player.rotation.y
 
 func try_solo_sit():
-	var idx=hangouts.nearest(pos)
+	var idx=hangouts.nearest(player.position)
 	if idx<0:
 		tell("Move closer to a seat   /   L   Sit on ground")
 		return
@@ -1055,7 +1075,7 @@ func move_person(dt,gas,turn,sprint):
 		water_bob=sin(elapsed*2.9)*0.045*clampf(water_depth/0.7,0.0,1.0)
 		sink=minf(water_depth*0.72,0.88)-water_bob
 	pos.y=motion.height-sink
-	ground=combat.floor_y(pos)
+	ground=combat.floor_y(Vector3(pos.x,ground,pos.z))
 	player.pose(motion,dt,not combat.equipped() and combat.action=="")
 	player.position=pos+Vector3.UP*ground
 
@@ -1114,6 +1134,7 @@ func camera_update(dt):
 	else:
 		distance=length
 	cam.position=focus+ray*maxf(0.32,distance-0.16)
+	cam.position.y=maxf(cam.position.y,IslandTerrain.height(Vector2(cam.position.x,cam.position.z))+.22)
 	cam.look_at(focus)
 	cam.fov=lerpf(cam.fov,65+absf(speed)*0.28,dt*4)
 
@@ -1173,6 +1194,12 @@ func _physics_process(dt):
 	if typing:
 		gas=0
 		turn=0
+	if riding():
+		ride.update(self,dt)
+		engine.volume_db=-80
+		city.tick(dt)
+		city.impacts.snapshot()
+		return
 	if car_entry.active:
 		stop_solo_emote()
 		if car_entry.phase=="walk" and not typing and (gas!=0 or turn!=0):
@@ -1224,13 +1251,17 @@ func _process(_dt):
 		cycle.apply()
 	else:
 		cycle.tick(not paused and studio==null and not test)
-	if not car_entry.active:
+	if riding():
+		shadow.visible=false
+	elif not car_entry.active:
 		seated_player.visible=driving
 		shadow.visible=not driving
 	else:
 		shadow.visible=player.visible
 	shadow.position=Vector3(player.position.x,0.032+ground,player.position.z)
-	shadow.scale=Vector3(0.49,1,0.33)*(1.0-pos.y*0.32)
+	var contact=Vector2(player.position.x,player.position.z)
+	var up=Vector3.UP if IslandLayout.DOCK_RECT.has_point(contact) else preload("res://island/terrain.gd").normal(contact)
+	shadow.basis=Basis(Quaternion(Vector3.UP,up))*Basis.from_scale(Vector3(.49,1,.33)*(1.-pos.y*.32))
 	hud.queue_redraw()
 	frames+=1
 	if reel:

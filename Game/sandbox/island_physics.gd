@@ -49,12 +49,20 @@ func setup(city):
 	bus=city
 	L.ensure_collision()
 	var game=city.g
-	# Broad flat island + dock road surface (layer 2).
-	var ground=fixed("Asphalt",Transform3D.IDENTITY,Vehicle.ROAD)
-	box(ground,Vector3(700.0,1.0,700.0),Vector3(0.0,-0.5,0.0))
+	# Share one ground collider between world props (layer 1) and wheels.
+	const Terrain=preload("res://island/terrain.gd")
+	var ground=fixed("Asphalt",Transform3D.IDENTITY,Vehicle.ROAD|1)
+	var relief=CollisionShape3D.new()
+	relief.shape=Terrain.SHAPE
+	relief.scale=Vector3.ONE*Terrain.STEP
+	ground.add_child(relief)
+	var pier=L.DOCK_RECT.get_center()
+	box(ground,Vector3(L.DOCK_RECT.size.x,L.DOCK_HEIGHT,L.DOCK_RECT.size.y),Vector3(pier.x,L.DOCK_HEIGHT*.5,pier.y))
 
 	# Buildings, walls, fountain, amusement cores (layer 4).
 	var world_solid=fixed("Scenery",Transform3D.IDENTITY,Vehicle.SOLID)
+	# Keep vehicles outside the pedestrian club. Walking uses the doors and stairs.
+	box(world_solid,Vector3(45,15,60),L.Nova.ORIGIN+Vector3.UP*7.5)
 	for rect in L._solids:
 		var c=rect.get_center()
 		box(world_solid,Vector3(rect.size.x,10.0,rect.size.y),Vector3(c.x,5.0,c.y))
@@ -71,7 +79,7 @@ func setup(city):
 		var ang=float(i)/segs*TAU
 		var dir=Vector2(cos(ang),sin(ang))
 		var lo=180.0
-		var hi=320.0
+		var hi=L.MAP_SPAN*.71
 		for _j in 12:
 			var mid=(lo+hi)*0.5
 			if L.island_sdf(dir*mid)<-1.0:lo=mid
@@ -119,7 +127,7 @@ func rebuild_props():
 	_tag_bodies.clear()
 	_prop_body=fixed("Props",Transform3D.IDENTITY,Vehicle.SOLID)
 	for prop in L._props:
-		if not prop.active:continue
+		if not prop.active or prop.has("base_y"):continue
 		var tag:String=prop.get("tag","")
 		if tag.is_empty():
 			_add_prop_shape(_prop_body,prop)

@@ -242,6 +242,29 @@ static func seat_pose(driver_model,patrol=false,is_taxi=false):
 	driver_model.set_running_grip(0.84)
 	driver_model.sync_rig()
 
+static func ride_seat_pose(driver_model,lap_bar:bool=true):
+	driver_model.pelvis.position=Vector3.ZERO
+	driver_model.pelvis.rotation=Vector3.ZERO
+	driver_model.torso.position=Vector3(0,0.99,0)
+	driver_model.torso.rotation=Vector3(-0.06 if lap_bar else -0.02,0,0)
+	driver_model.head.rotation=Vector3(0.02,0,0)
+	driver_model.wrists[0]=Basis.IDENTITY
+	driver_model.wrists[1]=Basis.IDENTITY
+	for i in 2:
+		var side=1.0 if i==1 else -1.0
+		driver_model.hips[i].rotation=Vector3(1.50,0,0)
+		driver_model.knees[i].rotation=Vector3(-1.32,0,0)
+		driver_model.ankles[i].rotation=Vector3(-0.08,0,0)
+		var sh_dir=Vector3(side*0.18,-0.80,-0.57).normalized() if lap_bar else Vector3(side*0.20,-0.90,-0.38).normalized()
+		var sh_b=Basis(Quaternion(Vector3.DOWN,sh_dir).normalized())
+		driver_model.shoulders[i].basis=sh_b
+		var fore_dir=Vector3(-side*0.10,-0.18,-0.98).normalized() if lap_bar else Vector3(-side*0.12,-0.52,-0.84).normalized()
+		driver_model.elbows[i].basis=Basis(Quaternion(Vector3.DOWN,(sh_b.inverse()*fore_dir).normalized()).normalized())
+		driver_model.wrists[i]=Basis(Vector3.UP,-side*0.16)
+	driver_model.grip(lap_bar)
+	driver_model.set_running_grip(0.75 if lap_bar else 0.15)
+	driver_model.sync_rig()
+
 static func configure_seat(model,patrol=false,is_taxi=false):
 	var factor=.89
 	model.scale=Vector3.ONE*factor

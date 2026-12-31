@@ -1,0 +1,6 @@
+Roller Coaster adaptation for Intropia (ground slab removed, track rails simplified to smooth tubular prisms, runtime asset exported under Game/island/rides/roller_coaster.glb).
+
+Roller Coaster
+FrankiArt (https://sketchfab.com/FrankiArt)
+https://sketchfab.com/3d-models/roller-coaster-06a750a284104d76ba6a05c2b0f5ccf3
+CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

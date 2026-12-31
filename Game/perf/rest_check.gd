@@ -15,8 +15,9 @@ func press(key):
 	game._input(e)
 
 func place(point):
-	game.pos=point
-	game.player.position=point
+	game.ground=game.combat.floor_y(point)
+	game.pos=point.slide(Vector3.UP)
+	game.player.position=game.pos+Vector3.UP*game.ground
 	game.player.rotation=Vector3.ZERO
 	game.player.pose(game.solo_idle,0)
 
@@ -30,14 +31,22 @@ func stand(key):
 	assert(game.solo_action.end>0)
 	game.solo_action.end=Time.get_ticks_msec()-1
 	game.update_solo_emote(.016)
-	assert(not game.solo_action and game.player.position.is_equal_approx(game.pos))
+	assert(not game.solo_action and game.player.position.is_equal_approx(game.pos+Vector3.UP*game.ground))
+
+# Teleporting the fixture between floors must also reset its step-height reference.
+func walkable(point):
+	var previous=game.ground
+	game.ground=game.combat.floor_y(point)
+	var result=game.free_walk(point)
+	game.ground=previous
+	return result
 
 func reachable(index):
 	var seat=game.hangouts.seats[index]
 	for radius in [.68,.90,1.22,1.54,1.85]:
 		for step in 30:
 			var point=seat.pos+Vector3.FORWARD.rotated(Vector3.UP,seat.yaw+TAU*step/30)*radius
-			if game.free_walk(point) and game.hangouts.nearest(point)==index:return true
+			if walkable(point) and game.hangouts.nearest(point)==index:return true
 	return false
 
 func run():
@@ -52,7 +61,7 @@ func run():
 		if not seat:continue
 		counts[seat.label]=counts.get(seat.label,0)+1
 		assert(reachable(index),"Unreachable %s at %s"%[seat.label,seat.pos])
-	for label in ["Chair","Bench","Picnic bench","Lounger","Bar stool","Tall stool","Booth"]:
+	for label in ["Chair","Bench","Picnic bench","Lounger","Bar stool","Booth"]:
 		assert(counts.has(label))
 	print("PASS reachable island seating ",counts)
 	var builder=game.district.builder
@@ -81,15 +90,19 @@ func run():
 	press(KEY_L)
 	assert(not game.solo_action)
 	print("PASS ground sit, recline, rise, water and out-of-range checks")
-	for label in counts:
+	var cases=counts.keys()
+	cases.append("Gallery booth")
+	for label in cases:
 		var found=false
+		var kind="Booth" if label=="Gallery booth" else label
 		for seat in places.seats:
-			if not seat or seat.label!=label:continue
+			if not seat or seat.label!=kind:continue
+			if kind=="Booth" and (seat.pos.y>6.)!=(label=="Gallery booth"):continue
 			for i in 16:
 				var p=seat.pos+Vector3(.92,0,0).rotated(Vector3.UP,TAU*i/16)
-				if not game.free_walk(p):continue
+				if not walkable(p):continue
 				var idx=places.nearest(p)
-				if idx<0 or places.seats[idx].label!=label:continue
+				if idx<0 or places.seats[idx].label!=kind:continue
 				place(p)
 				press(KEY_C)
 				assert(game.solo_action.kind=="seat" and game.solo_action.index==idx)
@@ -103,11 +116,12 @@ func run():
 				game.camera_update(0)
 				assert(game.cam.position.distance_to(game.player.position)>1.5,label+" camera too close")
 				stand(KEY_C)
+				assert(absf(game.ground-chosen.pos.y)<.15,"Stood up on wrong level")
 				found=true
 				break
 			if found:break
 		assert(found,"No reachable "+label)
-	print("PASS C sits and stands on each furniture type")
+	print("PASS C sits and stands on each furniture type and both club levels")
 	for character in 2:
 		var h=Hero.new(character)
 		root.add_child(h)

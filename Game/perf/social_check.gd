@@ -54,6 +54,16 @@ func run():
 		check(await until(func():return net.taken("seat",index)),"hangout seat %d (%s)"%[index,net.places.seats[index].label])
 		a.social.send("stop")
 		await until(func():return not net.actions.has(a.me))
+	# A gallery seat is directly above an accessible ground floor.
+	var upper=Transform3D(Basis.IDENTITY,Vector3(174,6.94,56))
+	var booth=net.places.seats.size()
+	net.places.add("Booth",upper,Vector3(0,.48,0))
+	place(a.me,upper.origin+Vector3.RIGHT)
+	await get_tree().create_timer(.12).timeout
+	a.social.send("seat",booth)
+	check(await until(func():return b.social.taken("seat",booth) and is_equal_approx(b.social.actions[a.me].pos.y,6.94)),"gallery seat replicated at the right height")
+	a.social.send("stop")
+	check(await until(func():return not net.actions.has(a.me) and is_equal_approx(server.samples[a.me][3],6.94)),"gallery exit stays upstairs")
 	var v=server.samples[1]
 	v[11]=1
 	v[2]=v[12]

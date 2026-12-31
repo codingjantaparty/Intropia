@@ -10,6 +10,37 @@ Intropia is a playable third-person game set in central Dublin, Ireland. The cur
 
 Run `godot --headless --path Game --script res://perf/loading_check.gd` to exercise lobby entry, solo mode, repeated Play clicks, an interrupted room launch and a local retry.
 
+## Club Nova base mesh
+
+The normal Windows launcher, solo and multiplayer all use Club Nova in the Nightclub district east of Spawn Plaza. `Play/Preview Club Nova.cmd` opens the same installed game in solo mode facing the entrance. It uses separate LocalData and the `-- solo club-base` spawn shortcut. The renders and plans are in `Play/ClubNova/Review.html`.
+
+`Game/island/club_nova/ClubNova.glb` is in metres, Y up, with the entrance toward +Z. The slab is centred on the local origin and faces west in game at (172.5, 0, 36). The internal floor is 0.64 m above street level, the upper gallery is at 6.94 m, and the roof drum reaches 15 m. The 60 by 45 m footprint excludes external paving, canopies and balconies. Roof and overhead rings are separate groups 05 and 10. Materials, landscaping, service equipment and water features are provisional. E by the entrance boosts the illuminated floor rings. C uses 35 ground-floor seats and 28 gallery seats.
+
+`Pipeline/club_nova.py` uses Python's standard library to generate the GLB, local obstacle list `blockout.json` and seating anchors `seats.json`. Save manual edits to a separate model before running the generator. Keep the stairs, level boundaries and stage in sync with `blockout.gd` and the route check. Keep the gallery limits in `blockout.gd` and `Server/server.js` aligned. Hosted multiplayer requires the updated server for gallery movement and seating. Use matching game versions for all players.
+
+From the project root with Godot 4.5.1 and the Windows template installed, rebuild the game with these commands.
+
+```powershell
+python Pipeline/club_nova.py
+godot --headless --path Game --import
+godot --headless --path Game --script res://perf/club_base_check.gd
+godot --headless --path Game --script res://perf/rest_check.gd
+godot --headless --path Game --export-release Windows ../Play/Intropia.exe
+```
+
+## Island terrain
+
+The island mesh, walking height and Jolt collision use one 2 m elevation grid. Keep the triangle diagonal and grid spacing in `Game/island/terrain.gd` and `Pipeline/bake_terrain.gd` in sync. The ground shader blends grass, earth and timber using the red, green and blue channels of `terrain_weights.png`. Roads and plaza paving use world coordinates. The pier has a separate deck over the sloping beach.
+
+The generated assets ship with the project. After changing the island layout or park plan, regenerate the surface masks and radar first, then rebuild the mesh, collision shape and detail texture. From the project root run these commands with Godot 4.5.1.
+
+```powershell
+godot --headless --path Game --script ../Pipeline/bake_island.gd
+godot --headless --path Game --script ../Pipeline/bake_terrain.gd
+godot --headless --path Game --import
+godot --headless --path Game --script res://perf/terrain_check.gd
+```
+
 ## Nature Park
 
 The northwest park uses the island's existing coastline, housing plots and avenues. Walking trails, glades, bridge profiles, islets and dry basins share world coordinates in `Game/island/park_plan.gd`. `Game/island/nature_park.gd` builds the landscape and registers furniture and obstacles. Both bridges and the gazebo have raised walking surfaces. The waterfall chute, lake, channels and pond are intentionally dry and walkable until water is implemented. The resort pool and ocean remain active.
@@ -26,7 +57,7 @@ godot --headless --path Game --import
 
 The nine grasses in `Game/assets/Bushes&Grasses` and three rocks in `Game/assets/Forest_rocks` are also kept as unmodified GLBs outside the import scan. Run `godot --headless --path Game --script ../Pipeline/park_groundcover.gd` and then the import command above to rebuild `Game/island/undergrowth`. The park shares one atlas across grass patches and uses simplified rocks with distance-based detail. Keep `Play/Groundcover-credits.txt` with the game when distributing it.
 
-After editing the trail or basin outlines, run `godot --headless --path Game --script ../Pipeline/bake_island.gd` followed by the import command above to refresh the ground and radar. Check routes, model counts, collision, elevation and seat access with the following commands. Run the park check without `--headless` to also verify individual grass positions.
+After editing the trail or basin outlines, follow the island terrain steps above. Check routes, model counts, collision, elevation and seat access with the following commands. Run the park check without `--headless` to also verify individual grass positions.
 
 ```powershell
 godot --headless --path Game --script res://perf/park_check.gd

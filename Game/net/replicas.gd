@@ -55,8 +55,9 @@ func correct():
 	g.city.damage[g.car].coast=Vector3.ZERO
 	g.speed=0
 	g.pos=Vector3(f[2],0,f[4])
-	g.player.position=g.pos
 	g.driving=bool(f[11])
+	g.ground=0. if g.driving else g.combat.floor_y(Vector3(f[2],f[3],f[4]))
+	g.player.position=g.pos+Vector3.UP*g.ground
 	g.seated_player.visible=g.driving
 	g.player.visible=not g.driving
 	g.yaw=f[5]
@@ -182,7 +183,7 @@ func render(r,f,dt,anchored):
 	human.rotation.y=lerp_angle(human.rotation.y,f[5],k)
 	r.label.position=human.position+Vector3.UP*2.04
 	r.label.pixel_size=clampf(feet.distance_to(g.cam.global_position)*.00069,.0012,.018)
-	r.shadow.position=Vector3(human.position.x,.032,human.position.z)
+	r.shadow.position=Vector3(human.position.x,g.combat.floor_y(human.position)+.032,human.position.z)
 	var m=r.m
 	m.pace=lerpf(m.pace,f[6],k)
 	m.phase=fposmod(lerp_angle(m.phase*TAU,f[7]*TAU,k)/TAU,1.)

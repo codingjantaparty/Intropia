@@ -2,7 +2,7 @@ extends Node3D
 # Enhanced stylized 3D models for the 600 m x 600 m Ultimate Social Town island.
 # Visual craft inspired by modern open-source low-poly packs (Quaternius / Kenney):
 # multi-cluster foliage, ribbed curved palms, recessed multi-pane windows, striped
-# awnings, pitched eaves & porches, truss coaster, faceted disco ball, yacht decks,
+# awnings, pitched eaves & porches, truss coaster, Club Nova, yacht decks,
 # arched bridge, and parabolic fountain jets — all batched via Kit MultiMesh draws.
 const Kit=preload("res://kit.gd")
 const L=preload("res://island/layout.gd")
@@ -13,15 +13,58 @@ var ferris_wheel:Node3D
 var ferris_cabins=[]
 var carousel_rot:Node3D
 var swing_rot:Node3D
-var disco_ball:Node3D
-var dance_tiles=[]
-var eq_bars=[]
+var dance_rings=[]
 var boat_node:Node3D
-var coaster_train:Node3D
-var coaster_pts=[]
-var coaster_t=0.0
+const COASTER_SCENE=preload("res://island/rides/roller_coaster.glb")
+const COASTER_POS=Vector3(128.0,0.0,-214.0)
+const COASTER_SCALE=290.0
+const COASTER_YAW=PI
+# Ground-level support & station column colliders in scaled (x290) unrotated coaster space.
+const COASTER_PILLARS=[
+	[0.74,-16.17,0.86],[0.81,-25.12,0.45],[0.32,-17.53,0.45],[32.56,13.56,0.62],
+	[33.74,15.61,0.63],[25.44,17.43,0.62],[25.61,19.79,0.63],[39.14,3.97,0.63],
+	[32.17,4.47,0.65],[30.14,-6.34,0.63],[27.79,0.25,0.65],[23.61,2.04,0.63],
+	[14.56,-5.27,0.63],[-23.9,22.65,0.62],[-24.17,25.0,0.63],[-31.32,13.39,0.62],
+	[-32.61,15.37,0.63],[-39.67,10.03,0.62],[-40.12,12.35,0.63],[-47.96,10.31,0.62],
+	[-47.69,12.65,0.63],[-57.86,14.3,0.62],[-57.15,16.55,0.63],[-45.21,34.98,0.62],
+	[-43.64,36.74,0.63],[-57.79,34.84,0.62],[-59.01,36.86,0.63],[-64.69,26.24,0.62],
+	[-62.33,26.21,0.63],[-43.98,24.57,0.62],[-41.84,23.58,0.63],[-52.81,19.37,0.72],
+	[-52.16,18.43,0.45],[-51.08,16.8,0.63],[-60.01,11.61,0.45],[-62.46,15.33,0.45],
+	[-65.48,5.44,0.45],[-69.82,7.15,0.45],[-66.84,-2.63,0.45],[-71.59,-2.95,0.45],
+	[-65.84,-9.01,0.45],[-69.82,-11.01,0.45],[-61.57,-19.02,0.62],[-60.27,-17.05,0.63],
+	[-45.53,-21.75,0.62],[-45.51,-19.4,0.64],[-34.73,-21.75,0.62],[-34.73,-19.39,0.63],
+	[-19.39,-21.75,0.62],[-19.39,-19.39,0.63],[-9.7,-18.21,0.45],[-9.66,-22.93,0.45],
+	[20.49,7.42,0.63],[8.88,8.24,0.63],[40.3,14.03,0.63],[42.96,20.49,0.65],
+	[45.6,5.89,0.63],[51.19,10.09,0.65],[31.6,18.91,0.61],[31.6,24.87,0.6],
+	[56.03,-4.82,0.63],[46.13,-4.35,0.61],[55.59,-18.57,0.61],[41.24,-8.06,0.61],
+	[47.88,-28.72,0.61],[37.79,-9.51,0.61],[29.7,-29.6,0.72],[29.67,-11.81,0.74],
+	[35.21,-7.85,0.63],[35.21,-33.54,0.63],[15.97,-28.69,0.74],[16.01,-12.42,0.75],
+	[-4.4,26.7,0.45],[-6.15,21.34,0.45],[2.33,22.07,0.45],[0.58,16.71,0.45],
+	[14.6,18.14,0.45],[16.65,12.89,0.45],
+	[-43.18,-29.84,0.65],[-43.18,-21.46,0.65],[-20.23,-20.27,0.65],[-43.19,-19.88,0.65],
+	[-20.22,-16.13,0.65],[-20.23,-21.86,0.65],[-20.23,-29.84,0.65],[-43.19,-16.13,0.65],
+]
+const FERRIS_SCENE=preload("res://island/rides/ferris_wheel.glb")
+const FERRIS_POS=Vector3(230.0,0.0,-158.0)
+const FERRIS_SCALE=0.90
+const FERRIS_YAW=PI*0.5
+const FERRIS_LEGS=[
+	[-6.14,-6.17],[-10.37,-8.4],[-6.13,-3.02],[-10.37,-2.95],
+	[10.37,-8.4],[6.14,-6.17],[10.37,-2.95],[6.13,-3.02],
+	[-10.37,8.4],[-6.14,6.17],[-10.37,2.95],[-6.13,3.02],
+	[6.14,6.17],[10.37,8.4],[6.13,3.02],[10.37,2.95],
+]
+var coaster_root:Node3D
+var coaster_anim:AnimationPlayer
+var ferris_root:Node3D
 var fountain_jets=[]
 var park=preload("res://island/nature_park.gd").new()
+const NaturePark=preload("res://island/nature_park.gd")
+const EXT_TREE_NEAR=48.0
+var _ext_tree_batches={}
+var _ext_tree_meshes={}
+var _ext_tree_mats={}
+var _ext_tree_rng=RandomNumberGenerator.new()
 var anim_time=0.0
 var plots=[]
 var built_plots={}
@@ -97,8 +140,10 @@ func _build_plot_house(i:int,style:int):
 	_plot_garden(kit,pl)
 	game.hangouts.plot_slot=-1
 	kit.finish()
+	_flush_ext_trees(kit.node)
 	for child in kit.node.get_children():
-		if child is MultiMeshInstance3D:child.visibility_range_end=0.0
+		if child is MultiMeshInstance3D and not child.name.begins_with("ExtTrees_") and not child.name.begins_with("ExtTreeShadow_"):
+			child.visibility_range_end=0.0
 	built_plots[i]=kit.node
 	_collider_tag=""
 	if game and game.city and game.city.island_physics and game.city.island_physics.is_node_ready():
@@ -148,27 +193,67 @@ func use_ride(which:String)->String:
 			return "Ferris wheel takes you around the bay"
 		"coaster":
 			coaster_boost=6.0
-			return "Coaster train leaves in 3 seconds"
+			return "Coaster train speeds up • hold on"
 		"club":
 			club_boost=6.0
 			return "Club NOVA • dance floor is live"
 	return ""
 
 # Nearest ride key within reach of a world position, or "" when out of range.
+# Roller coaster boarding is strictly limited to standing near one of the actual coaster carts
+# (up on the station platform when the train is present), never the outer structure or ground gate.
 func nearest_ride(pos:Vector3)->String:
 	var best=""; var best_d=Map.RIDE_RANGE
 	for key in Map.RIDES:
+		if key=="coaster":continue
 		var rp:Vector3=Map.RIDES[key]
 		var d=Vector2(pos.x-rp.x,pos.z-rp.z).length()
 		if d<best_d:best_d=d; best=key
+	# Allow boarding directly from the Ferris wheel front apron/queue.
+	var df=Vector2(pos.x-FERRIS_POS.x,pos.z-FERRIS_POS.z).length()
+	if df<23.0 and (best=="" or df<best_d):
+		best="ferris"
+		best_d=df
+	if near_coaster_cart(pos):
+		return "coaster"
 	return best
 
-# Island-side E interaction: claims a flagged plot or starts a ride. Runs before
+func coaster_lead_cart()->Node3D:
+	return coaster_root.find_child("Dummy008",true,false) as Node3D if is_instance_valid(coaster_root) else null
+
+func coaster_carts()->Array:
+	var out=[]
+	if not is_instance_valid(coaster_root):return out
+	for nm in ["Dummy008","Dummy009","Dummy010"]:
+		var n=coaster_root.find_child(nm,true,false) as Node3D
+		if n:out.append(n)
+	return out
+
+func near_coaster_cart(pos:Vector3)->bool:
+	var world_y=(game.ground+pos.y) if game else pos.y
+	var p3=Vector3(pos.x,world_y,pos.z)
+	for cart in coaster_carts():
+		var cp:Vector3=cart.global_position
+		if absf(cp.y-world_y)<=2.8 and cp.distance_to(p3)<=4.5:
+			return true
+	return false
+
+func lowest_ferris_cabin()->Node3D:
+	var best:Node3D=null
+	var best_y:=1e20
+	for cab in ferris_cabins:
+		if not is_instance_valid(cab):continue
+		if cab.global_position.y<best_y:
+			best_y=cab.global_position.y
+			best=cab
+	return best
+
+# Island-side E interaction: claims a flagged plot, boards rides, or boosts them. Runs before
 # main.gd handles the same key, so a nearby plot/ride always wins over vehicles.
 func _input(e):
 	if not (e is InputEventKey) or not e.pressed or e.echo:return
 	if e.keycode!=KEY_E or not game:return
-	if game.paused or game.driving or game.city.body.down:return
+	if game.paused or game.driving or game.city.body.down or (game.has_method("riding") and game.riding()):return
 	if game.solo_action or (game.social and (game.social.busy() or game.social.field.visible)):return
 	var p=game.pos
 	var plot=nearest_plot(p,Map.PLOT_RANGE)
@@ -185,6 +270,10 @@ func _input(e):
 		get_viewport().set_input_as_handled()
 		return
 	var ride=nearest_ride(p)
+	if ride=="coaster" or ride=="ferris":
+		if game.ride.start(game,ride):
+			get_viewport().set_input_as_handled()
+		return
 	if ride!="":
 		_notice(use_ride(ride))
 		get_viewport().set_input_as_handled()
@@ -194,8 +283,11 @@ func _notice(msg:String):
 
 func build(host,loading=null):
 	game=host
+	Map.builder=self
 	name="SocialIsland"
 	L.reset_props()
+	_ext_tree_batches.clear()
+	_ext_tree_rng.seed=4042026
 	game.hangouts.seats.clear()
 	_collider_tag=""
 	var rng=RandomNumberGenerator.new()
@@ -222,7 +314,8 @@ func build(host,loading=null):
 	if loading:await loading.stage(45.,"Building the neighborhood")
 	build_housing(k_house,rng)
 	if loading:await loading.stage(51.,"Preparing the waterfront")
-	build_nightclub(k_club,rng)
+	dance_rings=L.Nova.build(k_club.node,L,game.hangouts)
+	club_grounds(k_club)
 	build_pool_resort(k_pool,rng)
 	if loading:await loading.stage(56.,"Opening shops and cafés")
 	build_shops(k_shop,rng)
@@ -235,23 +328,7 @@ func build(host,loading=null):
 	if loading:await loading.stage(68.,"Preparing island scenery")
 	for kit in [k_env,k_plaza,k_park,k_amuse,k_house,k_club,k_pool,k_shop,k_relax]:
 		kit.finish()
-
-# --- Procedural textures for crisp hero landmarks & realistic house facades ---
-func disco_texture():
-	var img=Image.create(64,32,false,Image.FORMAT_RGBA8)
-	for y in 32:
-		for x in 64:
-			var tile_x=x/4; var tile_y=y/4
-			var gap=(x%4==0) or (y%4==0)
-			if gap:
-				img.set_pixel(x,y,Color("1c1930"))
-			else:
-				var tone=0.72+float((tile_x*7+tile_y*13)%5)*0.07
-				var tint=Color(tone*0.95,tone*0.92,1.0)
-				if (tile_x+tile_y)%5==0:tint=Color(1.0,0.72,0.98)
-				elif (tile_x+tile_y)%7==0:tint=Color(0.62,0.96,1.0)
-				img.set_pixel(x,y,tint)
-	return ImageTexture.create_from_image(img)
+		_flush_ext_trees(kit.node)
 
 var _mat_cache={}
 
@@ -323,69 +400,95 @@ func shade_hex(hex:String,f:float):
 	var c=Color(hex)
 	return (c.lightened(f) if f>0 else c.darkened(-f)).to_html(false)
 
-func tree(k,x,z,h=7.2,col="3d8a37",trunk="6b482d",style=0):
-	var r=h*0.085
-	_solid_circle(k,x,z,maxf(0.28,h*0.055),h*0.7)
-	if style==1:
-		# Detailed 4-tier stylized evergreen pine with warm highlight tips
-		k.bar(Vector3(x,0,z),Vector3(x,h*0.42,z),r*1.15,trunk,"round")
-		k.put(x,h*0.36,z,h*0.58,h*0.30,h*0.58,shade_hex(col,-0.18),"cap")
-		k.put(x,h*0.56,z,h*0.48,h*0.30,h*0.48,shade_hex(col,-0.06),"cap")
-		k.put(x,h*0.76,z,h*0.36,h*0.28,h*0.36,col,"cap")
-		k.put(x,h*0.94,z,h*0.24,h*0.26,h*0.24,shade_hex(col,0.14),"cap")
-	elif style==2:
-		# Sculpted cherry/blossom tree with forked limbs & 5-cluster layered crown
-		k.bar(Vector3(x,0,z),Vector3(x+0.12,h*0.46,z-0.08),r*1.1,"59424f","round")
-		k.bar(Vector3(x+0.08,h*0.34,z-0.05),Vector3(x-h*0.18,h*0.58,z+h*0.12),r*0.6,"59424f","round")
-		k.bar(Vector3(x+0.08,h*0.36,z-0.05),Vector3(x+h*0.19,h*0.60,z-h*0.10),r*0.6,"59424f","round")
-		k.put(x,h*0.70,z,h*0.46,h*0.36,h*0.46,col,"orb")
-		k.put(x-h*0.20,h*0.62,z+h*0.13,h*0.34,h*0.26,h*0.34,shade_hex(col,-0.10),"orb")
-		k.put(x+h*0.21,h*0.64,z-h*0.12,h*0.36,h*0.28,h*0.34,shade_hex(col,0.12),"orb")
-		k.put(x+h*0.04,h*0.80,z+h*0.06,h*0.28,h*0.22,h*0.28,shade_hex(col,0.20),"orb")
-		k.put(x-h*0.06,h*0.60,z-h*0.18,h*0.30,h*0.24,h*0.28,shade_hex(col,-0.06),"orb")
-	else:
-		# Quaternius-style broadleaf oak: root flare, forked branch, 5-cluster shaded canopy
-		k.put(x,h*0.05,z,r*3.0,h*0.10,r*3.0,shade_hex(trunk,-0.12),"cap")
-		k.bar(Vector3(x,0,z),Vector3(x+0.08,h*0.48,z),r*1.12,trunk,"round")
-		k.bar(Vector3(x+0.04,h*0.34,z),Vector3(x-h*0.16,h*0.58,z+h*0.10),r*0.55,trunk,"round")
-		k.bar(Vector3(x+0.04,h*0.36,z),Vector3(x+h*0.18,h*0.58,z-h*0.08),r*0.55,trunk,"round")
-		k.put(x,h*0.72,z,h*0.48,h*0.40,h*0.48,col,"orb")
-		k.put(x-h*0.20,h*0.63,z+h*0.11,h*0.35,h*0.28,h*0.33,shade_hex(col,-0.14),"orb")
-		k.put(x+h*0.22,h*0.65,z-h*0.10,h*0.36,h*0.30,h*0.34,shade_hex(col,-0.05),"orb")
-		k.put(x-h*0.06,h*0.63,z-h*0.19,h*0.30,h*0.26,h*0.30,shade_hex(col,-0.10),"orb")
-		k.put(x+h*0.05,h*0.84,z+h*0.05,h*0.30,h*0.24,h*0.28,shade_hex(col,0.16),"orb")
+func _ensure_ext_tree_assets(species:int):
+	if _ext_tree_meshes.has(species):return
+	var scene:PackedScene=NaturePark.MODELS[species]
+	var obj=scene.instantiate()
+	_ext_tree_meshes[species]=[obj.get_node("CrownNear").mesh,obj.get_node("CrownFar").mesh]
+	obj.free()
+	_ext_tree_mats[species]=NaturePark.tree_material(species)
+
+func _add_ext_tree(k,x:float,z:float,h:float,species:int):
+	var w_mult=[1.0,0.96,0.72,0.80][species]
+	var h_scale=[1.42,1.26,1.0,1.15][species]
+	var th=h*h_scale
+	var w=th*w_mult*_ext_tree_rng.randf_range(0.90,1.08)
+	var radius=maxf(0.28,w*[0.038,0.145,0.12,0.045][species])
+	var depth=[0.045,th*0.01,0.028,0.035][species]
+	var angle=_ext_tree_rng.randf_range(0.0,TAU)
+	_solid_circle(k,x,z,radius,th*0.72)
+	var xf=k.frame*Transform3D(Basis(Vector3.UP,angle)*Basis.from_scale(Vector3(w,th,w)),Vector3(x,-depth,z))
+	var tint=Color.from_hsv(_ext_tree_rng.randf_range(0.09,0.30),_ext_tree_rng.randf_range(0.0,0.13),_ext_tree_rng.randf_range(0.84,1.0))
+	var bucket=_ext_tree_batches.get(k.node)
+	if bucket==null:
+		bucket={}
+		_ext_tree_batches[k.node]=bucket
+	if not bucket.has(species):bucket[species]=[]
+	bucket[species].append([xf,tint])
+
+func _flush_ext_trees(parent_node:Node3D):
+	var bucket=_ext_tree_batches.get(parent_node)
+	if bucket==null:return
+	_ext_tree_batches.erase(parent_node)
+	for species in bucket:
+		_ensure_ext_tree_assets(species)
+		var batch:Array=bucket[species]
+		if batch.is_empty():continue
+		var lo=Vector3(1e9,1e9,1e9)
+		var hi=Vector3(-1e9,-1e9,-1e9)
+		for item in batch:
+			var o:Vector3=item[0].origin
+			lo=lo.min(o)
+			hi=hi.max(o)
+		var origin=(lo+hi)*0.5
+		origin.y=0.0
+		var box=AABB(lo-origin-Vector3(18,2,18),(hi-lo)+Vector3(36,34,36))
+		for lod in 2:
+			var m=MultiMesh.new()
+			m.transform_format=MultiMesh.TRANSFORM_3D
+			m.use_colors=true
+			m.mesh=_ext_tree_meshes[species][lod]
+			m.instance_count=batch.size()
+			for i in batch.size():
+				var xf:Transform3D=batch[i][0]
+				xf.origin-=origin
+				m.set_instance_transform(i,xf)
+				m.set_instance_color(i,batch[i][1])
+			var obj=MultiMeshInstance3D.new()
+			obj.multimesh=m
+			obj.material_override=_ext_tree_mats[species]
+			obj.position=origin
+			obj.name="ExtTrees_%d_%d"%[species,lod]
+			obj.custom_aabb=box
+			obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if lod==0:
+				obj.visibility_range_end=EXT_TREE_NEAR
+			else:
+				var shadow=MultiMeshInstance3D.new()
+				shadow.name="ExtTreeShadow_%d"%species
+				shadow.position=origin
+				shadow.multimesh=m
+				shadow.material_override=_ext_tree_mats[species]
+				shadow.custom_aabb=box
+				shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				shadow.visibility_range_end=42.0
+				parent_node.add_child(shadow)
+				obj.visibility_range_begin=EXT_TREE_NEAR
+			parent_node.add_child(obj)
+
+func tree(k,x,z,h=7.2,_col="3d8a37",_trunk="6b482d",style=0):
+	# Replace non-Nature-Park trees with green baked GLB species only (0=jungle, 1=banyan).
+	# Ember (species 2, orange) is intentionally excluded.
+	var species=0
+	if style==1 and int(absf(x+z))%3==0:
+		species=1
+	elif absf(x)>130.0 and z<-70.0 and int(absf(x-z))%3==0:
+		species=1
+	_add_ext_tree(k,x,z,h,species)
 
 func palm(k,x,z,h=8.8):
-	# Curved segmented ribbed trunk + coconuts + 2-tier 10-frond lush tropical crown
-	_solid_circle(k,x,z,0.26,h*0.85)
-	var dir_a=x*0.37+z*0.19
-	var bend=Vector3(cos(dir_a)*0.9,0,sin(dir_a)*0.9)
-	var prev=Vector3(x,0,z)
-	for s in range(1,7):
-		var t=float(s)/6.0
-		var next=Vector3(x,h*t,z)+bend*(t*t)
-		var rad=lerpf(0.32,0.18,t)
-		k.bar(prev,next,rad,"875e3c" if s%2 else "9a6f49","round")
-		prev=next
-	var top=prev
-	# Cluster of coconuts tucked right beneath the fronds
-	for c in 3:
-		var ca=c*TAU/3.0
-		k.put(top.x+cos(ca)*0.34,top.y-0.30,top.z+sin(ca)*0.34,0.42,0.38,0.42,"5c3c22","orb")
-	# Lower drooping fronds (6)
-	for i in 6:
-		var a=i*TAU/6.0+x*0.1
-		var mid=top+Vector3(cos(a)*2.2,0.22,sin(a)*2.2)
-		var tip=mid+Vector3(cos(a)*1.9,-1.35,sin(a)*1.9)
-		k.bar(top,mid,0.20,"3a8f40","box")
-		k.bar(mid,tip,0.12,"4eb04c","box")
-	# Upper bright arching fronds (4)
-	for i in 4:
-		var a=i*TAU/4.0+0.4+z*0.1
-		var mid=top+Vector3(cos(a)*1.5,0.85,sin(a)*1.5)
-		var tip=mid+Vector3(cos(a)*1.4,-0.35,sin(a)*1.4)
-		k.bar(top,mid,0.18,"4eb04c","box")
-		k.bar(mid,tip,0.11,"62c456","box")
+	# Replace non-Nature-Park palms with green stylized palm GLB (species 3).
+	_add_ext_tree(k,x,z,h,3)
 
 func bush(k,x,z,s=1.1,col="438a39"):
 	_solid_circle(k,x,z,s*0.58,s*0.74)
@@ -440,14 +543,14 @@ func bench(k,x,z,yaw,wood="a86c3e",metal="2a323b",floor_height=0.):
 		k.put(0,0.66+j*0.17,0.25,2.40,0.13,0.065,wood)
 	k.frame=Transform3D.IDENTITY
 
-func umbrella(k,x,z,c1="f26e63",c2="fff6e6"):
-	_solid_circle(k,x,z,0.36,0.20)
-	k.put(x,0.08,z,0.75,0.16,0.75,"595550","round")
-	k.put(x,1.35,z,0.09,2.7,0.09,"d8cfc0","round")
-	k.put(x,2.48,z,4.0,0.45,4.0,c1,"cap")
-	k.put(x,2.60,z,2.9,0.46,2.9,c2,"cap")
-	k.put(x,2.72,z,1.8,0.42,1.8,c1,"cap")
-	k.put(x,2.96,z,0.28,0.28,0.28,"f2d16b","orb")
+func umbrella(k,x,z,c1="f26e63",c2="fff6e6",floor_height=0.):
+	_solid_circle(k,x,z,0.36,0.20+floor_height)
+	k.put(x,0.08+floor_height,z,0.75,0.16,0.75,"595550","round")
+	k.put(x,1.35+floor_height,z,0.09,2.7,0.09,"d8cfc0","round")
+	k.put(x,2.48+floor_height,z,4.0,0.45,4.0,c1,"cap")
+	k.put(x,2.60+floor_height,z,2.9,0.46,2.9,c2,"cap")
+	k.put(x,2.72+floor_height,z,1.8,0.42,1.8,c1,"cap")
+	k.put(x,2.96+floor_height,z,0.28,0.28,0.28,"f2d16b","orb")
 
 func lounger(k,x,z,yaw,col="fff6ea"):
 	k.frame=Transform3D(Basis(Vector3.UP,yaw),Vector3(x,0,z))
@@ -521,9 +624,9 @@ func rock(k,x,z,s=2.0,col="7f7e78"):
 	k.put(x+s*0.48,s*0.20,z-s*0.32,s*0.95,s*0.50,s*0.92,shade_hex(col,-0.10),"orb")
 	k.put(x-s*0.42,s*0.16,z+s*0.30,s*0.80,s*0.40,s*0.78,shade_hex(col,0.08),"orb")
 
-func picnic_table(k,x,z,yaw=0.0):
-	k.frame=Transform3D(Basis(Vector3.UP,yaw),Vector3(x,0,z))
-	_solid_box(k,0.0,0.0,1.15,0.97,0.78)
+func picnic_table(k,x,z,yaw=0.0,floor_height=0.):
+	k.frame=Transform3D(Basis(Vector3.UP,yaw),Vector3(x,floor_height,z))
+	_solid_box(k,0.0,0.0,1.15,0.97,0.78+floor_height)
 	for j in 3:
 		k.put(0,0.74,-0.32+j*0.32,2.30,0.08,0.28,"b87b48" if j%2==0 else "a86e3e")
 	for s in [-0.80,0.80]:
@@ -562,9 +665,9 @@ func litter_bin(k,x,z,col="3f4a44"):
 	k.put(x,1.14,z,0.72,0.12,0.72,"2a323b","round")
 	k.put(x,1.02,z,0.36,0.10,0.36,"8fa39a","round")
 
-func cafe_table(k,x,z,yaw=0.0,col="f5efe4",leg="4a4640",seat="c9c1b1"):
-	k.frame=Transform3D(Basis(Vector3.UP,yaw),Vector3(x,0,z))
-	_solid_circle(k,0.0,0.0,0.75,0.79)
+func cafe_table(k,x,z,yaw=0.0,col="f5efe4",leg="4a4640",seat="c9c1b1",floor_height=0.):
+	k.frame=Transform3D(Basis(Vector3.UP,yaw),Vector3(x,floor_height,z))
+	_solid_circle(k,0.0,0.0,0.75,0.79+floor_height)
 	k.put(0,0.74,0,1.5,0.09,1.5,col,"round")
 	k.put(0,0.38,0,0.14,0.72,0.14,leg,"round")
 	k.put(0,0.06,0,0.86,0.12,0.86,leg,"round")
@@ -572,7 +675,7 @@ func cafe_table(k,x,z,yaw=0.0,col="f5efe4",leg="4a4640",seat="c9c1b1"):
 		var a=float(i)*TAU/3.0+0.4
 		var cx=cos(a)*1.32; var cz=sin(a)*1.32
 		var cyaw=atan2(-cos(a),-sin(a))
-		_solid_box(k,cx,cz,0.31,0.32,1.01,cyaw)
+		_solid_box(k,cx,cz,0.31,0.32,1.01+floor_height,cyaw)
 		game.hangouts.add("Chair",k.frame,Vector3(cx,.50,cz),cyaw+PI)
 		k.put(cx,0.44,cz,0.62,0.12,0.62,seat,"box",0.0,cyaw,0.0)
 		k.put(cx+cos(a)*0.27,0.72,cz+sin(a)*0.27,0.60,0.58,0.09,seat,"box",0.0,cyaw,0.0)
@@ -704,78 +807,46 @@ func build_amusement_park(k,rng):
 		k.frame=Transform3D.IDENTITY
 		k.sign_at(sx,4.3,-66.0,"SNACKS" if i==0 else "COTTON CANDY",0.40,"293847")
 
-	# Smooth continuous Roller Coaster with dual parallel rails, cross-ties & camelback hills!
-	var n_pts=96
-	for i in n_pts:
-		var t=float(i)/n_pts*TAU
-		var px=124.0+cos(t)*68.0
-		var pz=-206.0+sin(t)*42.0+sin(t*3.0)*6.5
-		var py=7.0+pow(maxf(0.0,sin(t*2.0+0.6)),1.35)*25.0+pow(maxf(0.0,cos(t*3.0-0.4)),2.0)*9.5
-		coaster_pts.append(Vector3(px,py,pz))
-	for i in coaster_pts.size():
-		var a=coaster_pts[i]
-		var b=coaster_pts[(i+1)%coaster_pts.size()]
-		var dir=(b-a).normalized()
-		var side=dir.cross(Vector3.UP).normalized()
-		if side.is_zero_approx():side=Vector3.RIGHT
-		k.bar(a+side*0.65,b+side*0.65,0.28,"e63e3e")
-		k.bar(a-side*0.65,b-side*0.65,0.28,"e63e3e")
-		k.bar(a+Vector3(0,-0.75,0),b+Vector3(0,-0.75,0),0.34,"ffd257")
-		k.bar(a-side*0.65,a+side*0.65,0.16,"f7f0e2") # cross-tie sleeper
-		if i%3==0:
-			k.bar(Vector3(a.x,0,a.z),a+Vector3(0,-0.65,0),0.38,"35528f","round")
-			_solid_box(k,a.x,a.z,0.65,0.65,maxf(0.7,a.y))
-			k.put(a.x,0.35,a.z,1.3,0.7,1.3,"c9c6be") # concrete footing
-	coaster_train=Node3D.new()
-	add_child(coaster_train)
-	for c in 4:
-		var car_m=MeshInstance3D.new()
-		var bm=BoxMesh.new(); bm.size=Vector3(2.3,1.35,3.2)
-		var mat=StandardMaterial3D.new()
-		mat.albedo_color=Color("ffd147" if c%2==0 else "48a8f0")
-		bm.material=mat; car_m.mesh=bm
-		car_m.position.z=-c*3.8
-		coaster_train.add_child(car_m)
+	# Imported 3D Roller Coaster (optimized runtime GLB from Pipeline/coaster.py)
+	coaster_root=COASTER_SCENE.instantiate()
+	coaster_root.name="RollerCoaster"
+	coaster_root.position=COASTER_POS
+	coaster_root.rotation.y=COASTER_YAW
+	coaster_root.scale=Vector3.ONE*COASTER_SCALE
+	add_child(coaster_root)
+	# Disable shadow casting only on thin cross-ties (~85k tris) to halve coaster shadow cost.
+	for ch in coaster_root.find_children("1A_track_LightBlue*", "MeshInstance3D", true, false):
+		ch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	coaster_anim=coaster_root.find_child("AnimationPlayer",true,false) as AnimationPlayer
+	if coaster_anim and coaster_anim.get_animation_list().size()>0:
+		var anim_name=coaster_anim.get_animation_list()[0]
+		var anim=coaster_anim.get_animation(anim_name)
+		if anim:anim.loop_mode=Animation.LOOP_LINEAR
+		coaster_anim.play(anim_name)
+		coaster_anim.seek(0.0,true)
+	k.frame=Transform3D(Basis(Vector3.UP,COASTER_YAW),COASTER_POS)
+	for p in COASTER_PILLARS:
+		_solid_circle(k,p[0],p[1],p[2],2.6)
+	k.frame=Transform3D.IDENTITY
 
-	# Large Double-Ring Lattice Ferris Wheel with glowing star hub & detailed cabins
-	var fw_pos=Vector3(228,0,-158)
-	for side in [-5.2,5.2]:
-		k.bar(fw_pos+Vector3(side,0,-12),fw_pos+Vector3(side,32,0),0.82,"e8eef5","round")
-		k.bar(fw_pos+Vector3(side,0,12),fw_pos+Vector3(side,32,0),0.82,"e8eef5","round")
-		k.bar(fw_pos+Vector3(side,14,-6.5),fw_pos+Vector3(side,14,6.5),0.35,"cbd3e3")
-	k.put(fw_pos.x,0.6,fw_pos.z,15.2,1.2,26.0,"8f99ad")
-	k.put(fw_pos.x,1.3,fw_pos.z,14.2,0.28,24.8,"e6dfd2")
-	ferris_wheel=Node3D.new()
-	ferris_wheel.position=fw_pos+Vector3(0,32,0)
-	add_child(ferris_wheel)
-	var wheel_k=Kit.new(ferris_wheel)
-	var radius=24.0
-	wheel_k.put(0,0,0,11.2,3.4,3.4,"ffd45e","round")
-	wheel_k.put(0,0,0,11.8,2.2,2.2,"ff627b","round")
-	for i in 24:
-		var a1=i*TAU/24.0; var a2=(i+1)*TAU/24.0
-		for sx in [-2.8,2.8]:
-			wheel_k.bar(Vector3(sx,cos(a1)*radius,sin(a1)*radius),Vector3(sx,cos(a2)*radius,sin(a2)*radius),0.46,"f7d45e" if i%2 else "e65578")
-			wheel_k.bar(Vector3(sx,cos(a1)*(radius-2.8),sin(a1)*(radius-2.8)),Vector3(sx,cos(a2)*(radius-2.8),sin(a2)*(radius-2.8)),0.28,"48c6f0")
-		if i%2==0:
-			wheel_k.bar(Vector3(-2.8,0,0),Vector3(-2.8,cos(a1)*radius,sin(a1)*radius),0.20,"ffffff")
-			wheel_k.bar(Vector3(2.8,0,0),Vector3(2.8,cos(a1)*radius,sin(a1)*radius),0.20,"ffffff")
-			wheel_k.put(0,cos(a1)*radius,sin(a1)*radius,0.85,0.85,0.85,"fff0b0","lamp")
-	wheel_k.finish()
+	# Imported 3D Ferris Wheel (optimized runtime GLB from Pipeline/ferris.py)
+	ferris_root=FERRIS_SCENE.instantiate()
+	ferris_root.name="FerrisWheel"
+	ferris_root.position=FERRIS_POS
+	ferris_root.rotation.y=FERRIS_YAW
+	ferris_root.scale=Vector3.ONE*FERRIS_SCALE
+	add_child(ferris_root)
+	ferris_wheel=ferris_root.find_child("WheelHub",true,false) as Node3D
+	ferris_cabins.clear()
+	if ferris_wheel:
+		for ch in ferris_wheel.get_children():
+			if ch.name.begins_with("Gondola_"):
+				ferris_cabins.append(ch)
+	k.frame=Transform3D(Basis(Vector3.UP,FERRIS_YAW),FERRIS_POS)
+	for leg in FERRIS_LEGS:
+		_solid_circle(k,leg[0],leg[1],0.58,2.6)
+	k.frame=Transform3D.IDENTITY
 	var cab_cols=["ff627b","48c6f0","ffd447","73e6a0","b47bff","ff9950"]
-	for i in 12:
-		var a=i*TAU/12.0
-		var cab=Node3D.new()
-		cab.position=Vector3(0,cos(a)*radius,sin(a)*radius)
-		ferris_wheel.add_child(cab)
-		var ck_cab=Kit.new(cab)
-		ck_cab.put(0,-0.8,0,3.8,1.5,3.4,cab_cols[i%cab_cols.size()])
-		ck_cab.put(0,1.2,0,4.0,0.45,3.6,cab_cols[i%cab_cols.size()])
-		for sx in [-1.6,1.6]:
-			for sz in [-1.4,1.4]:
-				ck_cab.put(sx,0.2,sz,0.16,2.0,0.16,"f5f2eb")
-		ck_cab.finish()
-		ferris_cabins.append(cab)
 
 	# Traditional Striped Carousel with stepped deck & ornate roof valance
 	var cr_pos=Vector3(142,0,-96)
@@ -822,9 +893,9 @@ func build_amusement_park(k,rng):
 
 	# Ticket gates on each attraction approach, angled to face the midway spine.
 	ride_gate(k,112.0,-76.0,-0.62,"CAROUSEL","e64b4b","ffd154")
-	ride_gate(k,212.0,-132.0,-0.52,"FERRIS WHEEL","2f7fd4","9fe6ff")
+	ride_gate(k,210.0,-158.0,-PI*0.5,"FERRIS WHEEL","2f7fd4","9fe6ff")
 	ride_gate(k,86.0,-142.0,0.55,"SWING TOWER","8a3fb8","f0a6ff")
-	ride_gate(k,110.0,-186.0,0.10,"ROLLER COASTER","d94141","ffd979")
+	ride_gate(k,155.0,-175.5,0.0,"ROLLER COASTER","d94141","ffd979")
 	for pt in [Vector2(104,-74),Vector2(168,-132),Vector2(184,-86),Vector2(98,-126)]:
 		bench(k,pt.x,pt.y,rng.randf_range(0,TAU))
 	# Midway seating, bins and festoon lighting joining the entrance arch to the carousel.
@@ -985,130 +1056,9 @@ func build_housing(k,rng):
 	lamp_post(k,-148,42,true)
 	lamp_post(k,-196,94,false)
 
-# --- 5. E Nightclub (Faceted Disco Ball, Architectural Ribs, Equalizer Wall!) ---
-func build_nightclub(k,rng):
-	var h=14.0
-	k.put(198,h*0.5,-4,96,h,4,"1e1c33")
-	k.put(198,h*0.5,76,96,h,4,"1e1c33")
-	k.put(244,h*0.5,36,4,h,84,"1e1c33")
-	k.put(152,h*0.5,12,4,h,36,"221f3d")
-	k.put(152,h*0.5,60,4,h,36,"221f3d")
-	k.put(152,11.0,36,4.2,6.0,14.0,"221f3d")
-	k.put(198,h+0.8,36,99,1.6,87,"17142b")
-	for rz in [-7.4,79.4]:k.put(198,h+1.2,rz,100,0.68,0.68,"b454ff","lit")
-	for rx in [148.8,247.2]:k.put(rx,h+1.2,36,0.68,0.68,88,"48d6ff","lit")
-	for z in [0.0,12.0,22.0,50.0,60.0,72.0]:
-		k.put(149.4,6.8,z,1.1,11.4,3.8,"2a3a8a")
-		k.put(148.8,6.8,z-2.0,0.4,11.6,0.4,"e64cff","lit")
-		k.put(148.8,6.8,z+2.0,0.4,11.6,0.4,"48e0ff","lit")
-	# Double-tier glowing entrance marquee
-	k.put(146,5.8,36,9.5,1.2,16.4,"2c1d4c")
-	k.put(145,7.2,36,7.0,0.9,14.0,"392461")
-	k.put(141.2,5.8,36,0.45,0.45,16.6,"48e0ff","lit")
-	k.put(141.4,7.2,36,0.42,0.42,14.2,"f054ff","lit")
-	var c_sign=k.sign_at(140.4,9.8,36,"CLUB  •  NOVA",1.48,"f2a3ff",-PI/2)
-	c_sign.visibility_range_end=220
-	k.put(144,0.08,36,16.0,0.12,8.5,"6c2a8c")
-	for sz in [31.5,40.5]:
-		for sx in [138,144,150]:k.put(sx,0.6,sz,0.16,1.2,0.16,"ffd154","round")
-
-	# Faceted Mosaic Mirror Disco Ball on roof!
-	k.put(198,h+2.6,36,2.2,2.8,2.2,"4e4d66","round")
-	disco_ball=Node3D.new()
-	disco_ball.position=Vector3(198,h+8.6,36)
-	add_child(disco_ball)
-	var db_mesh=MeshInstance3D.new()
-	var sm=SphereMesh.new(); sm.radius=5.8; sm.height=11.6; sm.radial_segments=20; sm.rings=12
-	var dmat=StandardMaterial3D.new()
-	dmat.albedo_texture=disco_texture()
-	dmat.metallic=0.92; dmat.roughness=0.12
-	dmat.emission_enabled=true; dmat.emission_texture=dmat.albedo_texture; dmat.emission_energy_multiplier=0.55
-	sm.material=dmat; db_mesh.mesh=sm
-	disco_ball.add_child(db_mesh)
-
-	# Interior pulsing RGB dance floor
-	var df_cols=["ff48b0","48d9ff","a84cff","54ffb8"]
-	for ix in 5:
-		for iz in 5:
-			var tile=MeshInstance3D.new()
-			var bm=BoxMesh.new(); bm.size=Vector3(5.6,0.18,5.6)
-			var tmat=StandardMaterial3D.new()
-			var c=Color(df_cols[(ix+iz)%4])
-			tmat.albedo_color=c
-			tmat.emission_enabled=true; tmat.emission=c; tmat.emission_energy_multiplier=1.1
-			bm.material=tmat; tile.mesh=bm
-			tile.position=Vector3(184+ix*6.0,0.12,24+iz*6.0)
-			tile.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(tile)
-			dance_tiles.append(tmat)
-	# DJ stage, speaker towers & animated LED equalizer wall!
-	k.put(231,1.1,36,10,2.2,24,"2e224d")
-	k.put(226.4,2.5,36,2.2,1.6,10,"ff48c4","lit")
-	for sz in [26.0,46.0]:
-		k.put(232,4.4,sz,3.2,6.2,3.4,"1a1a24")
-		k.put(230.3,5.2,sz,0.3,1.8,1.8,"48d6ff","round")
-	for i in 9:
-		var bar=MeshInstance3D.new()
-		var bm=BoxMesh.new(); bm.size=Vector3(0.5,4.0,1.6)
-		var em=StandardMaterial3D.new()
-		var ec=Color(df_cols[i%4])
-		em.albedo_color=ec; em.emission_enabled=true; em.emission=ec; em.emission_energy_multiplier=1.35
-		bm.material=em; bar.mesh=bm
-		bar.position=Vector3(241.0,4.5,24.0+i*3.0)
-		bar.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(bar)
-		eq_bars.append(bar)
-	# Bar counter + backlit bottle shelf + stools
-	k.put(190,0.9,2,28,1.8,4,"332454")
-	k.put(190,1.85,2,28.4,0.2,4.4,"48e0ff","lit")
-	k.put(190,4.2,-1.6,24,3.4,0.6,"2a1c47")
-	k.put(190,4.2,-1.2,22,2.4,0.2,"f078ff","lit")
-	# Bottle row on the backlit shelf.
-	for bi in 12:
-		var bx=179.0+bi*2.0
-		k.put(bx,4.85,-1.25,0.30,0.9,0.30,"ffd166" if bi%3==0 else ("7cf0ff" if bi%3==1 else "ff8ad8"),"round")
-	# Bar stools facing the counter.
-	for si in 9:
-		var sx2=178.0+si*3.0
-		_solid_circle(k,sx2,4.6,0.36,0.67)
-		game.hangouts.add("Bar stool",k.frame,Vector3(sx2,.67,4.6))
-		k.put(sx2,0.62,4.6,0.72,0.10,0.72,"e64cff","round")
-		k.put(sx2,0.30,4.6,0.16,0.62,0.16,"cfc6e6","round")
-		k.put(sx2,0.08,4.6,0.62,0.08,0.62,"8a7cb8","round")
-	for i in 6:
-		_solid_circle(k,178+i*4.6,6.2,0.425,1.1)
-		game.hangouts.add("Tall stool",k.frame,Vector3(178+i*4.6,1.10,6.08))
-		k.put(178+i*4.6,0.55,6.2,0.85,1.1,0.85,"e64cff","round")
-	for vx in [178.0,202.0,224.0]:
-		_solid_box(k,vx,64.0,6.0,1.4,1.10)
-		_solid_box(k,vx,65.2,6.0,.35,1.75)
-		for slot in range(-5,6):game.hangouts.add("Booth",k.frame,Vector3(vx+slot,1.1,62.84))
-		k.put(vx,0.55,64,12.0,1.1,2.8,"6e268c")
-		k.put(vx,1.15,65.2,12.0,1.2,0.7,"9632bf")
-		_solid_box(k,vx,58.5,2.5,1.2,0.95)
-		for slot in range(-2,3):game.hangouts.add("Booth",k.frame,Vector3(vx+slot,.95,57.54))
-		k.put(vx,0.55,58.5,5.0,0.8,2.4,"3e2e66")
-		# VIP booth table, bottle bucket and glowing centrepiece.
-		_solid_box(k,vx,60.62,1.8,0.95,1.03)
-		k.put(vx,0.95,60.62,3.6,0.16,1.9,"c9a6ef","round")
-		k.put(vx,0.48,60.62,0.42,0.96,0.42,"7a63b8","round")
-		k.put(vx+1.5,1.22,60.62,0.42,0.62,0.42,"ffd166","round")
-		k.put(vx-1.2,1.30,60.62,0.55,0.55,0.55,"ff6ad5","lamp")
-	# Queue rope posts at the door plus wall-wash neon strips.
-	for qz in [30.0,33.0,39.0,42.0]:
-		_solid_circle(k,147.8,qz,0.15,1.23)
-		k.put(146.6+1.2,0.55,qz,0.14,1.1,0.14,"d9cdf5","round")
-		k.put(146.6+1.2,1.15,qz,0.30,0.16,0.30,"ffd154","round")
-		k.bar(Vector3(147.8,0.95,30.0),Vector3(147.8,0.95,33.0),0.045,"c2479e")
-		k.bar(Vector3(147.8,0.95,39.0),Vector3(147.8,0.95,42.0),0.045,"48c6f0")
-	for nz in [20.0,52.0]:
-		k.put(153.2,8.4,nz,0.30,9.2,0.30,"f054ff","lit")
-		k.put(153.2,3.2,nz+6.0,0.30,4.0,0.30,"48e0ff","lit")
-	for lz in [14.0,36.0,58.0]:
-		k.put(198,12.8,lz,56.0,0.35,0.6,"c95eff" if lz!=36.0 else "48e5ff","lit")
-	if game.cycle:game.cycle.add_lamp(self,Vector3(196,12.0,36))
-
-	for pt in [Vector2(138,14),Vector2(138,58),Vector2(256,8),Vector2(256,64)]:
+# --- 5. Street furniture outside Club Nova ---
+func club_grounds(k):
+	for pt in [Vector2(143,2),Vector2(143,70),Vector2(256,8),Vector2(256,64)]:
 		tree(k,pt.x,pt.y,7.8,"e070e8","4e4054",2)
 	bench(k,136,24,PI/2,"4c3b6b","2a2538")
 	bench(k,136,48,PI/2,"4c3b6b","2a2538")
@@ -1228,7 +1178,12 @@ func build_shops(k,rng):
 # --- 8. SE Waterfront Relaxation Zone (Multi-Deck Yacht & Detailed Pier!) ---
 func build_relax_zone(k,rng):
 	var dr=L.DOCK_RECT
-	k.put(dr.get_center().x,0.22,dr.get_center().y,dr.size.x,0.44,dr.size.y,"b58454")
+	# Flush, weathered cross planks over a continuous supporting beam.
+	k.put(dr.get_center().x,.17,dr.get_center().y,dr.size.x,.34,dr.size.y,"684831")
+	var boards=["ad7952","a8744c","b47f56","a57653","aa7750"]
+	var step=dr.size.y/148.
+	for i in 148:
+		k.put(dr.get_center().x,L.DOCK_HEIGHT-.05,dr.position.y+(i+.5)*step,dr.size.x,.1,step-.009,boards[(i*37+i/7)%boards.size()])
 	for z in range(int(dr.position.y)+4,int(dr.end.y)+1,8):
 		for x in [dr.position.x+1.2,dr.end.x-1.2]:
 			k.put(x,-1.0,z,0.78,3.2,0.78,"6b482c","round")
@@ -1315,8 +1270,9 @@ func build_roads_and_coast(k,rng):
 			if edge.y>160.0:palm(k,edge.x*0.97,edge.y*0.97,rng.randf_range(7.2,9.8))
 			else:
 				var h=rng.randf_range(7.2,10.8)
-				if edge.x>=0. or edge.y>=-80.:
-					tree(k,edge.x*0.96,edge.y*0.96,h,"44913d","66482d",i%2)
+				var tp=edge*0.96
+				if (edge.x>=0. or edge.y>=-80.) and not Rect2(66,-256,142,78).has_point(tp):
+					tree(k,tp.x,tp.y,h,"44913d","66482d",i%2)
 
 	# --- Promenade furniture: benches, bins and parasols along the south/east coast.
 	for i in 64:
@@ -1414,33 +1370,22 @@ func _process(dt):
 	carousel_boost=maxf(0.0,carousel_boost-dt)
 	coaster_boost=maxf(0.0,coaster_boost-dt)
 	club_boost=maxf(0.0,club_boost-dt)
-	var ferris_speed=0.22+(2.1 if ferris_boost>0.0 else 0.0)
+	var on_ferris=game and game.has_method("riding") and game.riding() and game.ride.kind=="ferris"
+	var ferris_speed=0.11 if on_ferris else (0.18+(1.2 if ferris_boost>0.0 else 0.0))
 	var carousel_speed=0.65+(2.4 if carousel_boost>0.0 else 0.0)
-	var coaster_speed=10.5+(14.0 if coaster_boost>0.0 else 0.0)
-	var club_energy=0.85+(0.9 if club_boost>0.0 else 0.0)
 	if is_instance_valid(ferris_wheel):
-		ferris_wheel.rotation.x+=dt*ferris_speed
-		for cab in ferris_cabins:cab.rotation.x=-ferris_wheel.rotation.x
+		ferris_wheel.rotation.z+=dt*ferris_speed
+		for cab in ferris_cabins:cab.rotation.z=-ferris_wheel.rotation.z
 	if is_instance_valid(carousel_rot):carousel_rot.rotation.y+=dt*carousel_speed
-	if is_instance_valid(swing_rot):swing_rot.rotation.y+=dt*(1.05+2.0*club_boost/6.0)
-	if is_instance_valid(disco_ball):disco_ball.rotation.y+=dt*(0.85+2.6*club_boost/6.0)
+	if is_instance_valid(swing_rot):swing_rot.rotation.y+=dt*1.05
 	if is_instance_valid(boat_node):
 		boat_node.position.y=L.BOAT_POS.y+sin(anim_time*1.3)*0.18
 		boat_node.rotation.z=sin(anim_time*0.9)*0.035
 		boat_node.rotation.x=cos(anim_time*0.7)*0.025
-	if is_instance_valid(coaster_train) and coaster_pts.size()>1:
-		coaster_t=fmod(coaster_t+dt*coaster_speed,float(coaster_pts.size()))
-		var i0=int(coaster_t); var i1=(i0+1)%coaster_pts.size()
-		var f=coaster_t-i0
-		var pos=coaster_pts[i0].lerp(coaster_pts[i1],f)
-		var dir=(coaster_pts[i1]-coaster_pts[i0]).normalized()
-		coaster_train.position=pos+Vector3.UP*1.1
-		if not dir.is_zero_approx():coaster_train.look_at(coaster_train.position+dir,Vector3.UP)
-	if dance_tiles.size():
-		var pulse=club_energy+0.45*sin(anim_time*(5.2+2.4*club_boost/6.0))
-		for i in dance_tiles.size():
-			dance_tiles[i].emission_energy_multiplier=pulse+(0.35 if (i+int(anim_time*3.0))%4==0 else 0.0)
-	for i in eq_bars.size():
-		eq_bars[i].scale.y=0.35+0.75*absf(sin(anim_time*4.8+i*0.85))
+	if is_instance_valid(coaster_anim):
+		coaster_anim.speed_scale=2.0 if coaster_boost>0.0 else 1.0
+	if game and game.pos.distance_squared_to(L.Nova.ORIGIN)<65.*65.:
+		for i in dance_rings.size():
+			dance_rings[i].emission_energy_multiplier=1.+(.15+.21*club_boost)*(1.+sin(anim_time*3.4+i*1.8))
 	for i in fountain_jets.size():
 		fountain_jets[i].scale.y=0.92+0.10*sin(anim_time*6.0+i)

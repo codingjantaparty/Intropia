@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://4vl88oaqj27m"
-path="res://.godot/imported/cricket_batsports_0.jpg-1c47b61752778e68847f1a5f9e1959fc.ctex"
+path.s3tc="res://.godot/imported/cricket_batsports_0.jpg-1c47b61752778e68847f1a5f9e1959fc.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e05ba3b1665dae427a813e4aed35aa98"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://equipment/cricket_batsports_0.jpg"
-dest_files=["res://.godot/imported/cricket_batsports_0.jpg-1c47b61752778e68847f1a5f9e1959fc.ctex"]
+dest_files=["res://.godot/imported/cricket_batsports_0.jpg-1c47b61752778e68847f1a5f9e1959fc.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

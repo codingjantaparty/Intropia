@@ -14,6 +14,7 @@ const BRIDGES=[
 const ISLETS=[[Vector2(-112,-167),5.8],[Vector2(-82,-181),3.9],[Vector2(-137,-176),3.3]]
 const CLEARINGS=[[BANYAN,14.],[GAZEBO,9.],[PICNIC,12.],[TERRACE,13.],[NORTH,9.],[LOOKOUT,5.]]
 const DECK=Rect2(-56,-185,11,4)
+const BANK_SEATS=[Vector2(-159,-201),Vector2(-67,-143),Vector2(-103,-146),Vector2(-242,-177)]
 const SECLUDED=[Vector2(-264,-156),Vector2(-186,-86),Vector2(-82,-245),Vector2(-35,-135)]
 var beds=[]
 var trails=[]

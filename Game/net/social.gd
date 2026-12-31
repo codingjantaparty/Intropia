@@ -304,7 +304,7 @@ func cancel(id,reason):
 		if reason:notify(peer,reason)
 
 func clear_space(p,id,target):
-	if Contact.normal(p,.34)!=Vector3.ZERO:return false
+	if Contact.normal(p,.34,false,false,true)!=Vector3.ZERO:return false
 	for peer in room.samples:
 		var f=room.samples[peer]
 		var local=(p-car(f)).rotated(Vector3.UP,-f[14])

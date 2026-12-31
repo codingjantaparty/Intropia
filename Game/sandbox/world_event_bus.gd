@@ -222,11 +222,6 @@ var loot=preload("res://sandbox/loot.gd").new()
 func setup_props():
 	body=preload("res://sandbox/player_physicality.gd").new(self)
 	g.cash=int(cfg.initialCash)
-	var ground=StaticBody3D.new()
-	var plane=CollisionShape3D.new()
-	plane.shape=WorldBoundaryShape3D.new()
-	ground.add_child(plane)
-	g.add_child(ground)
 	for entry in cfg.props:props.append(preload("res://sandbox/breakable_prop.gd").new(self,entry))
 
 func knockout(actor):

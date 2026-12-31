@@ -16,10 +16,10 @@ func check():
 		assert(clear_at(Vector3(spawn[12],0,spawn[13]),1.2),"Blocked car "+str(i))
 	print("PASS all 20 player and vehicle starts")
 	# Check fountain, nightclub wall, ocean perimeter, and giant banyan trunk
-	for blocked_pt in [Vector3(0,0,0),Vector3(198,0,-4),Vector3(310,0,0),Vector3(-224,0,-123),Vector3(0,0,305)]:
+	for blocked_pt in [Vector3(0,0,0),Vector3(150.25,0,30),Vector3(310,0,0),Vector3(-224,0,-123),Vector3(0,0,305)]:
 		assert(not clear_at(blocked_pt,.3),"Expected solid at "+str(blocked_pt))
 	# Check walkable Nightclub open doorway & wooden dock & all 8 districts
-	for open_pt in [Vector3(152,0,36),Vector3(196,0,36),Vector3(212,0,295),Vector3(0,0,22),Vector3(-93,0,-200),Vector3(-196,0,-200),Vector3(-79,0,-116)]:
+	for open_pt in [Vector3(152,0,36),Vector3(172.5,0,36),Vector3(198,0,-4),Vector3(231,0,36),Vector3(212,0,295),Vector3(0,0,22),Vector3(-93,0,-200),Vector3(-196,0,-200),Vector3(-79,0,-116)]:
 		assert(clear_at(open_pt,.4),"Expected open at "+str(open_pt))
 	assert(IslandMap.location(Vector3(0,0,22))=="Spawn Plaza")
 	assert(IslandMap.location(Vector3(-150,0,-150))=="Nature Park")

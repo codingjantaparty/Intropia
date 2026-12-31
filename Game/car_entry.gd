@@ -190,6 +190,10 @@ func start_exit(g)->bool:
 		g.chassis.transform=Transform3D.IDENTITY
 	g.speed=0.0
 	g.driving=false
+	g.pos=v.position
+	g.yaw=v.rotation.y
+	g.player.position=_seat_world(v)
+	g.player.rotation.y=v.rotation.y
 	g.seated_player.show()
 	g.player.hide()
 	return true
@@ -320,7 +324,8 @@ func update(g,dt:float)->bool:
 					wp_index+=1
 					if wp_index>=waypoints.size():
 						g.pos=stand_w
-						g.player.position=stand_w
+						g.ground=g.combat.floor_y(stand_w)
+						g.player.position=stand_w+Vector3.UP*g.ground
 						phase="open"; timer=0.0
 						start_pos=g.pos; start_yaw=g.player.rotation.y
 					return true
@@ -350,6 +355,7 @@ func update(g,dt:float)->bool:
 				var stand_lerp=start_pos.lerp(stand_w,smoothstep(0.0,0.30,u))
 				var p=stand_lerp.lerp(open_back_w,smoothstep(0.24,0.92,u))
 				g.pos=p
+				g.ground=g.combat.floor_y(p)
 				g.player.position=p+Vector3.UP*g.ground
 				g.player.rotation.y=lerp_angle(start_yaw,face_in_yaw,smoothstep(0.0,0.35,u))
 				if not latched and u>=0.22:
@@ -461,7 +467,8 @@ func update(g,dt:float)->bool:
 				# Step out cleanly behind/outside the open door edge so closing never clips the body.
 				var u=clampf(timer/0.56,0.0,1.0)
 				_set_door(OPEN_ANGLE)
-				var p=start_pos.lerp(close_stand_w,smoothstep(0.0,0.96,u))
+				var landing=close_stand_w+Vector3.UP*g.combat.floor_y(close_stand_w)
+				var p=start_pos.lerp(landing,smoothstep(0.0,0.96,u))
 				p.y+=sin(u*PI)*0.12
 				g.player.position=p
 				# Aim toward the open door panel so the right hand lines up naturally to push it shut.
@@ -474,7 +481,8 @@ func update(g,dt:float)->bool:
 				if timer>=0.56:
 					g.player.scale=Vector3.ONE
 					g.pos=close_stand_w
-					g.player.position=close_stand_w
+					g.ground=landing.y
+					g.player.position=landing
 					start_pos=close_stand_w
 					start_yaw=g.player.rotation.y
 					phase="close"; timer=0.0
@@ -489,6 +497,7 @@ func update(g,dt:float)->bool:
 				# Follow the closing door gently inward while staying clear of the frame.
 				var cur_pos=start_pos.lerp(final_stand_w,smoothstep(0.18,0.88,u))
 				g.pos=cur_pos
+				g.ground=g.combat.floor_y(cur_pos)
 				g.player.position=cur_pos+Vector3.UP*g.ground
 				var to_handle=(_handle_world(false)-cur_pos).slide(Vector3.UP)
 				var look_yaw=atan2(-to_handle.x,-to_handle.z) if to_handle.length_squared()>0.01 else face_in_yaw

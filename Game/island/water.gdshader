@@ -18,6 +18,19 @@ float wave_h(vec2 p, float t) {
 	return w1 + w2 + w3;
 }
 
+vec3 wave_hg(vec2 p, float t) {
+	float a1 = p.x * 0.068 + p.y * 0.028 + t * 1.15;
+	float a2 = p.y * 0.061 - p.x * 0.034 - t * 0.92;
+	float a3 = (p.x + p.y) * 0.11 + t * 1.55;
+	float c1 = cos(a1) * 0.14;
+	float s2 = sin(a2) * 0.11;
+	float c3 = cos(a3) * 0.04;
+	float h = sin(a1) * 0.14 + cos(a2) * 0.11 + sin(a3) * 0.04;
+	float dhdx = c1 * 0.068 + s2 * 0.034 + c3 * 0.11;
+	float dhdz = c1 * 0.028 - s2 * 0.061 + c3 * 0.11;
+	return vec3(h, dhdx, dhdz);
+}
+
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 	VERTEX.y += wave_h(wp, TIME * time_scale);
@@ -28,12 +41,10 @@ void fragment() {
 	float sd = island_sdf(wp);
 	float shallow = 1.0 - smoothstep(0.0, 72.0, max(0.0, sd));
 
-	// Smooth analytical wave normal for crisp ocean reflections & sun glint!
-	float eps = 0.85;
-	float h0 = wave_h(wp, t);
-	float hx = wave_h(wp + vec2(eps, 0.0), t);
-	float hz = wave_h(wp + vec2(0.0, eps), t);
-	vec3 wn = normalize(vec3((h0 - hx) * 1.9, 1.0, (h0 - hz) * 1.9));
+	// Single-pass analytical wave normal for crisp reflections & sun glint!
+	vec3 hgd = wave_hg(wp, t);
+	float h0 = hgd.x;
+	vec3 wn = normalize(vec3(-hgd.y * 1.615, 1.0, -hgd.z * 1.615));
 	float ripple = sin(wp.x * 0.42 + wp.y * 0.25 + t * 1.8) * cos(wp.y * 0.37 - wp.x * 0.18 - t * 1.4);
 
 	vec3 deep = vec3(0.03, 0.20, 0.44);
@@ -48,11 +59,15 @@ void fragment() {
 	col += vec3(0.028, 0.052, 0.066) * max(0.0, ripple) * (0.4 + 0.6 * shallow);
 
 	// Dual animated white surf foam bands hugging the exact curved island shoreline
-	float surf1 = smoothstep(0.35, 0.85, sin(sd * 0.42 - t * 1.65 + ripple * 0.4));
-	float foam_band = (1.0 - smoothstep(-1.0, 16.0, sd)) * surf1;
-	float shore_lip = 1.0 - smoothstep(0.0, 3.8, abs(sd - 0.8));
-	float foam = clamp(foam_band * 0.62 + shore_lip * 0.68, 0.0, 0.85);
-	col = mix(col, vec3(0.88, 0.96, 1.0), foam);
+	float foam = 0.0;
+	if (sd < 24.0) {
+		float swash = sd - 6.0 + h0 * 2.4;
+		float surf1 = smoothstep(0.35, 0.85, sin(swash * 0.42 - t * 1.65 + ripple * 0.4));
+		float foam_band = (1.0 - smoothstep(-1.0, 14.0, swash)) * surf1;
+		float shore_lip = 1.0 - smoothstep(0.0, 2.6, abs(swash - 0.6 + ripple * 0.65));
+		foam = clamp(foam_band * 0.62 + shore_lip * 0.68, 0.0, 0.85);
+		col = mix(col, vec3(0.88, 0.96, 1.0), foam);
+	}
 
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	ALBEDO = col;

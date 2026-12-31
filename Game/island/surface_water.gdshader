@@ -36,10 +36,13 @@ void fragment() {
 	}
 	float depth_t = clamp(-sd / 14.0, 0.0, 1.0);
 	float t = TIME;
-	float h0 = ripple_h(wp, t);
-	float hx = ripple_h(wp + vec2(0.35, 0.0), t);
-	float hz = ripple_h(wp + vec2(0.0, 0.35), t);
-	vec3 wn = normalize(vec3((h0 - hx) * 3.8, 1.0, (h0 - hz) * 3.8));
+	float ax = wp.x * 0.55 + t * 1.9;
+	float az = wp.y * 0.52 - t * 1.5;
+	float ad = (wp.x - wp.y) * 0.92 + t * 2.4;
+	float cd = cos(ad) * 0.012 * 0.92;
+	float dhdx = cos(ax) * cos(az) * 0.025 * 0.55 + cd;
+	float dhdz = -sin(ax) * sin(az) * 0.025 * 0.52 - cd;
+	vec3 wn = normalize(vec3(-dhdx * 1.33, 1.0, -dhdz * 1.33));
 
 	// Silky organic ripple caustic web (no polka dots!)
 	float w_a = sin(wp.x * 0.42 + wp.y * 0.24 + t * 1.35);

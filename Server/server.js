@@ -313,6 +313,11 @@ const WS_BACKPRESSURE_MAX = 8192;
 const TX_FLOATS = new Float32Array(150 * STATE_WIDTH);
 const TMP_SAMPLE = new Float32Array(STATE_WIDTH);
 
+// Match the local host limits at Club Nova, including a jump on its upper terraces.
+function inClub(x, z) {
+  return x >= 147.5 && x < 197.5 && z >= 3.5 && z < 68.5;
+}
+
 function validateSample(buf) {
   if (buf.byteLength !== (STATE_WIDTH + 1) * 4) return null;
   for (let i = 0; i < STATE_WIDTH; i++) {
@@ -323,7 +328,8 @@ function validateSample(buf) {
   const rev = buf.readInt32LE(STATE_WIDTH * 4);
   if (Math.abs(TMP_SAMPLE[2]) > MAP_LIMIT || Math.abs(TMP_SAMPLE[4]) > MAP_LIMIT) return null;
   if (Math.abs(TMP_SAMPLE[12]) > MAP_LIMIT || Math.abs(TMP_SAMPLE[13]) > MAP_LIMIT) return null;
-  if (TMP_SAMPLE[3] < -0.5 || TMP_SAMPLE[3] > 6.0 || Math.abs(TMP_SAMPLE[15]) > 35.0) return null;
+  const maxHeight = inClub(TMP_SAMPLE[2], TMP_SAMPLE[4]) ? 8.0 : 6.0;
+  if (TMP_SAMPLE[3] < -0.5 || TMP_SAMPLE[3] > maxHeight || Math.abs(TMP_SAMPLE[15]) > 35.0) return null;
   return { arr: TMP_SAMPLE, rev };
 }
 
@@ -471,7 +477,7 @@ function handleSocialCmd(room, id, msg) {
     }
     const sp = room.peers.get(inv.sender);
     if (!sp || room.actions.has(inv.sender) || room.actions.has(id)) return;
-    const mid = [(sp.sample[2] + p.sample[2]) * 0.5, 0, (sp.sample[4] + p.sample[4]) * 0.5];
+    const mid = [2, 3, 4].map(i => (sp.sample[i] + p.sample[i]) * 0.5);
     const dx = p.sample[2] - sp.sample[2], dz = p.sample[4] - sp.sample[4];
     const len = Math.hypot(dx, dz) || 1;
     const dir = [dx / len, dz / len];
@@ -483,8 +489,8 @@ function handleSocialCmd(room, id, msg) {
       const pp = room.peers.get(pid);
       if (pp) sendJson(pp.ws, { type: "social_prompt", info: {} });
     }
-    const posA = [mid[0] - dir[0] * half, 0, mid[2] - dir[1] * half];
-    const posB = [mid[0] + dir[0] * half, 0, mid[2] + dir[1] * half];
+    const posA = [mid[0] - dir[0] * half, mid[1], mid[2] - dir[1] * half];
+    const posB = [mid[0] + dir[0] * half, mid[1], mid[2] + dir[1] * half];
     const yawA = Math.atan2(-dir[0], -dir[1]);
     const yawB = Math.atan2(dir[0], dir[1]);
     commitAction(room, inv.sender, { kind: "pair", index: inv.index, partner: id, lead: true, start, end, pos: posA, yaw: yawA }, posA, yawA);
@@ -503,6 +509,11 @@ function handleSocialCmd(room, id, msg) {
       if (a.kind === "seat" && a.index === index) return sendJson(p.ws, { type: "social_hint", text: "That seat is taken" });
     }
     const sp = [Number(msg.pos[0]) || 0, 0, Number(msg.pos[2]) || 0];
+    if (inClub(sp[0], sp[2])) {
+      // Select the floor from the last accepted position, independent of client seat height.
+      sp[1] = pos[1] > 5.99 ? 6.94 : 0.64;
+      if (Math.hypot(sp[0] - pos[0], sp[1] - pos[1], sp[2] - pos[2]) > 2.15) return;
+    }
     const sy = Number(msg.yaw) || 0;
     commitAction(room, id, { kind: "seat", index, start: now, end: 0, pos: sp, yaw: sy, exit: pos, from_yaw: yaw }, sp, sy);
   } else if (cmd === "ride") {

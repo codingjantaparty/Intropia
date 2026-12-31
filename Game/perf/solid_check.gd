@@ -160,14 +160,14 @@ func checks():
 	assert(driving)
 	fresh(d)
 	health=100
-	# Jolt angled right-side scrape along the Nightclub west wall (x=150.0).
+	# Jolt angled right-side scrape along Club Nova’s west glazing, between the piers.
 	var wall_yaw=-0.04
-	car.teleport(Transform3D(Basis(Vector3.UP,wall_yaw),Vector3(148.92,0,72)),Basis(Vector3.UP,wall_yaw)*(Vector3.FORWARD*25))
+	car.teleport(Transform3D(Basis(Vector3.UP,wall_yaw),Vector3(148.92,0,24)),Basis(Vector3.UP,wall_yaw)*(Vector3.FORWARD*25))
 	for _i in 24:
 		move_car(1.0/60,1,0,false)
 		await get_tree().physics_frame
 		d.tick(1.0/60)
-	assert(car.position.z<64 and car.forward_speed()>18 and d.zone_hp[3]<100 and events.is_empty())
+	assert(car.position.z<16 and car.forward_speed()>18 and d.zone_hp[3]<100 and events.is_empty())
 	fresh(d)
 	health=100
 	car.teleport(Transform3D(Basis.IDENTITY,Vector3(0,0,12.5)),Vector3.FORWARD*30)

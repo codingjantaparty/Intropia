@@ -2,6 +2,7 @@ extends RefCounted
 # Fixed-width snapshots: slot generation, sequence, player xyz, yaw, gait,
 # phase, jump clock, lead foot, launch speed, driving, car xz, yaw, m/s, steer.
 const LIMIT=preload("res://island/map.gd").LIMIT
+const Nova=preload("res://island/club_nova/blockout.gd")
 const WIDTH=17
 const VALID=1
 const IGNORE=0
@@ -62,7 +63,9 @@ func validate(f:PackedFloat32Array,host_anchored=false):
 	if f[0]!=last[0] or f[1]<=last[1]:return IGNORE
 	if f[1]>16777215 or f[1]!=floorf(f[1]):return INVALID
 	if maxf(absf(f[2]),absf(f[4]))>LIMIT or maxf(absf(f[12]),absf(f[13]))>LIMIT:return INVALID
-	if f[3]<-.3 or f[3]>5 or absf(f[5])>3.15 or absf(f[14])>3.15 or absf(f[16])>3.15:return INVALID
+	# Allow a jump above the 6.94 m gallery only in the building and terraces.
+	var max_y=8.0 if Nova.UPPER_BOUNDS.has_point(Vector2(f[2],f[4])) else 5.0
+	if f[3]<-.3 or f[3]>max_y or absf(f[5])>3.15 or absf(f[14])>3.15 or absf(f[16])>3.15:return INVALID
 	if f[6]<0 or f[6]>8 or f[7]<0 or f[7]>1 or f[8]<-1 or f[8]>1.04:return INVALID
 	if absf(f[9])!=1 or f[10]<0 or f[10]>8 or f[11] not in [0.0,1.0] or absf(f[15])>50:return INVALID
 	var dt=minf(1.0,(now-measured)*.001)

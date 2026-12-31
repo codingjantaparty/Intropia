@@ -21,27 +21,34 @@ func check_paths():
 	# Flood-fill the designated paths only. An open basin must never be
 	# needed as a shortcut to reach a social area.
 	var start=Vector2(-55,-45)
-	var visit=[start]
+	var visit=[[start,game.combat.floor_y(point(start))]]
 	var seen={start:true}
 	var reachable={}
 	while visit:
-		var p=visit.pop_back()
-		if not on_path(p) or not game.free_walk(point(p)):continue
+		var item=visit.pop_back()
+		var p=item[0]
+		if not on_path(p):continue
+		game.ground=item[1]
+		if not game.free_walk(point(p)):continue
 		if park.plan.in_bed(p) and Plan.deck_y(p)==0.:continue
 		reachable[p]=true
+		var cur_y=game.combat.floor_y(Vector3(p.x,item[1],p.y))
 		for dir in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN]:
 			if not seen.has(p+dir):
-				visit.append(p+dir)
+				visit.append([p+dir,cur_y])
 				seen[p+dir]=true
+	game.ground=0.0
 	for dest in [Plan.GAZEBO,Plan.PICNIC,Plan.TERRACE,Plan.BANYAN+Vector2(8,0),Plan.NORTH+Vector2(4,0),Plan.LOOKOUT,Plan.BRIDGES[0][0],Plan.BRIDGES[1][0]]:
 		assert(reachable.has(dest),"No walking route to "+str(dest))
 	print("PASS both bridges, all six clearings accessible from the plaza trail")
 	for bridge in Plan.BRIDGES:
 		for i in range(-48,49):
 			var p=bridge[0]+Vector2(i*.25,0.).rotated(-bridge[1])
+			game.ground=game.combat.floor_y(point(p))
 			assert(game.free_walk(point(p)),"Blocked bridge at "+str(p))
 			if abs(i)*.25<=bridge[2]-.05:assert(game.combat.floor_y(point(p))>0.)
 		var rail=bridge[0]+Vector2(0.,bridge[3]).rotated(-bridge[1])
+		game.ground=game.combat.floor_y(point(rail))
 		assert(not game.free_walk(point(rail)))
 	assert(is_equal_approx(game.combat.floor_y(point(Plan.GAZEBO)),.18))
 	print("PASS bridge ramps, handrails and gazebo height")
@@ -68,7 +75,8 @@ func check_groundcover():
 		for i in batch.instance_count:
 			var pos=(node.global_transform*batch.get_instance_transform(i)).origin
 			var p=Vector2(pos.x,pos.z)
-			assert(pos.y<0. and pos.y>-.04,"Unplanted grass at "+str(pos))
+			var depth=park.Terrain.height(p)-pos.y
+			assert(depth>0. and depth<.06,"Unplanted grass at "+str(pos))
 			assert(not park.plan.in_bed(p) and not Plan.DECK.has_point(p) and park.plan.trail_distance(p)>0.,"Grass outside turf at "+str(p))
 	for id in range(1,13):
 		assert(counts.get(id,0)>0,"Missing ground model "+str(id))

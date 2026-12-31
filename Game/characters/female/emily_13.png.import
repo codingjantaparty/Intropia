@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b7ckoouatgs6e"
-path="res://.godot/imported/emily_13.png-345e7892543e58bb8c36bb5e47bb463b.ctex"
+path.s3tc="res://.godot/imported/emily_13.png-345e7892543e58bb8c36bb5e47bb463b.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "3558b85e6a0f7e7158a49f125bd38b1f"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://characters/female/emily_13.png"
-dest_files=["res://.godot/imported/emily_13.png-345e7892543e58bb8c36bb5e47bb463b.ctex"]
+dest_files=["res://.godot/imported/emily_13.png-345e7892543e58bb8c36bb5e47bb463b.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

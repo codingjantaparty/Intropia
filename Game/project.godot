@@ -13,11 +13,16 @@ window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 [physics]
+common/max_physics_steps_per_frame=4
 3d/physics_engine="Jolt Physics"
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 anti_aliasing/quality/msaa_3d=0
+lights_and_shadows/directional_shadow/size=2048
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=1
+mesh_lod/lod_change/threshold_pixels=2.0
+textures/vram_compression/import_s3tc_bptc=true
 [debug]
 file_logging/enable_file_logging=false
 file_logging/enable_file_logging.pc=false

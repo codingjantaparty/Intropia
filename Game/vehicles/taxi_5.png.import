@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dg262q7b4826h"
-path="res://.godot/imported/taxi_5.png-c53bcca0397f64317d1730826fd69989.ctex"
+path.s3tc="res://.godot/imported/taxi_5.png-c53bcca0397f64317d1730826fd69989.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5f171125be7c75447ae8f7c6ab8a5577"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://vehicles/taxi_5.png"
-dest_files=["res://.godot/imported/taxi_5.png-c53bcca0397f64317d1730826fd69989.ctex"]
+dest_files=["res://.godot/imported/taxi_5.png-c53bcca0397f64317d1730826fd69989.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

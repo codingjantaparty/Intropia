@@ -84,7 +84,7 @@ func change(id,a,p,facing):
 	g.combat.cancel()
 	g.motion=Motion.new()
 	g.pos=Vector3(p.x,0,p.z)
-	g.ground=g.combat.floor_y(g.pos)
+	g.ground=g.combat.floor_y(p)
 	g.player.transform=Transform3D(Basis(Vector3.UP,facing),g.pos+Vector3.UP*g.ground)
 	g.player.pose(idle,0)
 	g.player.show()
@@ -96,7 +96,7 @@ func change(id,a,p,facing):
 
 func nearest():
 	var result={}
-	var index=net.places.nearest(g.pos,net)
+	var index=net.places.nearest(g.player.position,net)
 	if index>=0:return {"cmd":"seat","index":index,"label":"Sit  /  "+net.places.seats[index].label}
 	var best=3.32
 	for id in view.replicas:
@@ -113,7 +113,7 @@ func nearest():
 		if room.safety and room.safety.is_blocked(id):continue
 		var r=view.replicas[id]
 		if r.driving or net.actions.has(id):continue
-		var pd=g.pos.distance_to(r.rig.position)
+		var pd=g.player.position.distance_to(r.rig.position)
 		if pd<pbest:
 			pbest=pd
 			result={"cmd":"player","index":id,"label":"Interact  /  "+room.members[id].nick}
@@ -220,7 +220,7 @@ func handle(e):
 		if key==KEY_L:
 			if g.ground_clear():net.send("emote",5)
 		else:
-			var index=net.places.nearest(g.pos,net)
+			var index=net.places.nearest(g.player.position,net)
 			if index>=0:net.send("seat",index)
 			else:g.tell("Move closer to an open seat")
 		return true

@@ -3,9 +3,11 @@ extends RefCounted
 # Coordinates: X = West(-300) .. East(+300), Z = North(-300) .. South(+300).
 # Ocean surrounds the entire island on all four sides beyond the natural shoreline.
 
+const Nova=preload("res://island/club_nova/blockout.gd")
 const HALF=300.0
 const LIMIT=286.0
 const WATER_Y=-1.65
+const SHORE_WATERLINE=6.0 # Where the baked beach meets WATER_Y, also used for foam.
 const MAP_SPAN=640.0
 
 # Landmarks & spawn center
@@ -16,6 +18,7 @@ const RING_IN=34.0
 const RING_OUT=49.0
 
 const DOCK_RECT=Rect2(204,274,16,44) # walkable wooden pier extending south into the ocean
+const DOCK_HEIGHT=.44
 const BOAT_POS=Vector3(231,-1.15,302)
 
 # District centers for radar pins & fast lookup
@@ -24,7 +27,7 @@ const DISTRICTS=[
 	{"name":"Nature Park","pos":Vector2(-148,-168),"color":Color("6fcf68")},
 	{"name":"Amusement Park","pos":Vector2(158,-168),"color":Color("f5b951")},
 	{"name":"Housing Area","pos":Vector2(-194,42),"color":Color("e5915b")},
-	{"name":"Nightclub","pos":Vector2(196,36),"color":Color("b47bff")},
+	{"name":"Nightclub","pos":Vector2(Nova.ORIGIN.x,Nova.ORIGIN.z),"color":Color("b47bff")},
 	{"name":"Swimming Pool","pos":Vector2(-202,208),"color":Color("58d5e8")},
 	{"name":"Shops & Cafes","pos":Vector2(0,196),"color":Color("f2c879")},
 	{"name":"Relax Zone","pos":Vector2(210,224),"color":Color("7be6a6")},
@@ -117,7 +120,7 @@ static func add_prop_circle(center:Vector2,radius:float,top_y:float=1.0,tag:Stri
 	var prop={"t":0,"c":center,"r":radius,"h":top_y,"tag":tag}
 	_insert_prop(prop,center.x-radius,center.y-radius,center.x+radius,center.y+radius)
 
-static func add_prop_box(xf:Transform3D,local_center:Vector2,half:Vector2,top_y:float=1.0,tag:String=""):
+static func add_prop_box(xf:Transform3D,local_center:Vector2,half:Vector2,top_y:float=1.0,tag:String="",base_y:float=0.0):
 	if half.x<=0.0 or half.y<=0.0:return
 	var wc=xf*Vector3(local_center.x,0.0,local_center.y)
 	var u=Vector2(xf.basis.x.x,xf.basis.x.z)
@@ -129,6 +132,7 @@ static func add_prop_box(xf:Transform3D,local_center:Vector2,half:Vector2,top_y:
 	var ext_x=absf(u.x)*half.x+absf(v.x)*half.y
 	var ext_z=absf(u.y)*half.x+absf(v.y)*half.y
 	var prop={"t":1,"c":c,"half":half,"u":u,"v":v,"h":top_y,"tag":tag}
+	if base_y>0.:prop["base_y"]=base_y
 	_insert_prop(prop,c.x-ext_x,c.y-ext_z,c.x+ext_x,c.y+ext_z)
 
 static func add_prop_segment(p0:Vector2,p1:Vector2,half_thick:float,top_y:float=1.16,tag:String=""):
@@ -159,6 +163,7 @@ static func prop_normal(p:Vector3,r:float,use_height:bool=false)->Vector3:
 				var prop=_props[idx]
 				if not prop.active:continue
 				if use_height and p.y>=prop.h:continue
+				if prop.has("base_y") and p.y<prop.base_y:continue
 				if prop.t==0:
 					var delta=at-prop.c
 					var md=prop.r+r
@@ -220,9 +225,37 @@ static func water_depth(p:Vector2)->float:
 		# Smooth ramp from shallow steps (0.45m) down to deep swimming basin (1.28m)
 		return clampf(0.45+(-pd/12.0)*0.83,0.35,1.28)
 	var sd=island_sdf(p)
-	if sd>-3.5 and not DOCK_RECT.has_point(p):
-		return clampf((sd+3.5)*0.22,0.0,0.95)
+	if sd>SHORE_WATERLINE and not DOCK_RECT.has_point(p):
+		return clampf((sd-SHORE_WATERLINE)*0.42,0.0,0.95)
 	return 0.0
+
+# Walkable elevated roller coaster station deck (Platform1) & staircases (Stairs_U / Stairs_D).
+# Only engages surfaces within step tolerance of cur_y so players walk cleanly underneath the
+# deck and cannot clip up through sides or drop off elevated railings.
+const COASTER_DECK_Y=6.39
+const COASTER_MAIN_DECK=Rect2(147.98,-198.15,23.46,13.75)
+const COASTER_SOUTH_LANDING=Rect2(160.40,-184.60,11.04,2.72)
+const COASTER_NORTH_LANDING=Rect2(153.10,-200.24,5.30,2.24)
+const COASTER_STAIRS_U=Rect2(154.14,-183.91,6.54,2.04) # ascends East: 154.14 -> 160.68
+const COASTER_STAIRS_D=Rect2(158.25,-200.18,6.54,2.04) # descends East: 158.25 -> 164.79
+const COASTER_STEP_TOL=0.95
+
+static func coaster_deck_y(p:Vector2,cur_y:float)->float:
+	var best:=0.0
+	var on_deck=COASTER_MAIN_DECK.has_point(p) or COASTER_SOUTH_LANDING.has_point(p) or COASTER_NORTH_LANDING.has_point(p)
+	if on_deck and absf(COASTER_DECK_Y-cur_y)<=COASTER_STEP_TOL:
+		best=maxf(best,COASTER_DECK_Y)
+	if COASTER_STAIRS_U.has_point(p):
+		var tu=clampf((p.x-COASTER_STAIRS_U.position.x)/COASTER_STAIRS_U.size.x,0.0,1.0)
+		var yu=tu*COASTER_DECK_Y
+		if absf(yu-cur_y)<=COASTER_STEP_TOL:
+			best=maxf(best,yu)
+	if COASTER_STAIRS_D.has_point(p):
+		var td=clampf((COASTER_STAIRS_D.end.x-p.x)/COASTER_STAIRS_D.size.x,0.0,1.0)
+		var yd=td*COASTER_DECK_Y
+		if absf(yd-cur_y)<=COASTER_STEP_TOL:
+			best=maxf(best,yd)
+	return best
 
 static func dist_to_segment(p:Vector2,a:Vector2,b:Vector2):
 	var ab=b-a
@@ -241,7 +274,6 @@ static func ensure_collision():
 	# Amusement park main solid cores
 	_circles.append([Vector2(142,-96),4.0])    # Carousel center column
 	_circles.append([Vector2(58,-132),3.5])    # Swing tower mast
-	_solids.append(Rect2(220,-172,16,28))      # Ferris wheel base platform
 	_solids.append(Rect2(72,-66,10,6))         # Ticket booth
 	_solids.append(Rect2(174,-72,10,6))        # Snack stall 1
 	_solids.append(Rect2(190,-72,10,6))        # Snack stall 2
@@ -254,14 +286,6 @@ static func ensure_collision():
 	_solids.append(Rect2(-216,50,32,26))        # Home 6: Sunny bungalow
 	_solids.append(Rect2(-170,52,32,26))        # Home 7: Starter modern
 	_solids.append(Rect2(-128,54,30,24))        # Home 8: Brick 2-storey family home
-	# Nightclub (E) — real walkable interior! Open 12m doorway on West wall (x=152, z in [30,42]).
-	_solids.append(Rect2(150,-6,96,4))         # North wall
-	_solids.append(Rect2(150,74,96,4))         # South wall
-	_solids.append(Rect2(242,-6,4,84))         # East wall
-	_solids.append(Rect2(150,-6,4,36))         # West wall north half
-	_solids.append(Rect2(150,42,4,36))         # West wall south half
-	_solids.append(Rect2(226,24,10,24))        # DJ stage raised block
-	_solids.append(Rect2(176,0,28,4))          # Bar counter
 	# Swimming pool Resort Clubhouse (SW)
 	_solids.append(Rect2(-272,140,34,48))      # Main clubhouse / changing rooms
 	_solids.append(Rect2(-264,234,20,16))      # Drink cabana

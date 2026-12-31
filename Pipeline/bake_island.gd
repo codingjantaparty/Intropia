@@ -91,6 +91,13 @@ const ROAD_MARKS=[
 
 func _init():
 	var img=Image.create(SIZE,SIZE,false,Image.FORMAT_RGBA8)
+	# The shader blends continuous coverages independently of the painted
+	# colors. RGB = turf, earth, timber. The remainder is hardscape.
+	var mask=Image.create(SIZE,SIZE,false,Image.FORMAT_RGB8)
+	const GRASS=Color(1,0,0)
+	const DIRT=Color(0,1,0)
+	const WOOD=Color(0,0,1)
+	const HARD=Color.BLACK
 	var rad_src=Image.create(SIZE,SIZE,false,Image.FORMAT_RGBA8)
 	var c_grass_a=Color("6cb04f")
 	var c_grass_b=Color("57933f")
@@ -148,6 +155,7 @@ func _init():
 			var park_w=clampf(-park_edge/26.0,0.0,1.0)
 			var park_col=c_park.lerp(c_park_deep,n1*0.5+n2*0.5).lerp(c_grass_c,drift*0.14)
 			var col=meadow.lerp(park_col,park_w)
+			var cover=GRASS
 
 			# --- 2. District floors, blended with soft edges instead of hard rectangles.
 			# Amusement park (NE)
@@ -160,6 +168,7 @@ func _init():
 				if spine<6.0:am=slabs(c_walk,x,z,2.4,0.09)
 				elif spine<7.4:am=c_walk_dark
 				col=col.lerp(am,w_am)
+				cover=cover.lerp(HARD,w_am)
 			# Residential lots (W)
 			var w_ho=pad_w(p,Vector2(-182,44),Vector2(90,60),10.0)
 			if w_ho>0.0:
@@ -180,14 +189,18 @@ func _init():
 					if absf(x-pxo)<1.2 and z>minf(pz0,pz1) and z<maxf(pz0,pz1):
 						if int(floor((z-pz0)*1.1))%2==0:lawn=c_walk_dark
 				col=col.lerp(lawn,w_ho)
+				cover=cover.lerp(GRASS if lawn.g>lawn.r else HARD,w_ho)
 			# Nightclub apron (E)
 			var w_cl=pad_w(p,Vector2(199,35),Vector2(65,59),8.0)
 			if w_cl>0.0:
 				var cl=c_club_plaza
 				if x>130 and x<152 and z>26 and z<46:cl=c_club_plaza.lerp(Color("5a3f86"),0.55)
 				col=col.lerp(cl,w_cl)
+				cover=cover.lerp(HARD,w_cl)
 			# Nightclub interior floor (hard edge is correct here: it is a building)
-			if x>150 and x<246 and z>-6 and z<78:col=c_club_floor
+			if x>150 and x<195 and z>6 and z<66:
+				col=c_club_floor
+				cover=HARD
 			# Pool resort deck (SW)
 			var w_po=pad_w(p,Vector2(-200,198),Vector2(72,72),10.0)
 			if w_po>0.0:
@@ -195,6 +208,7 @@ func _init():
 				if (x<-246 and z>120 and z<210) or (x<-246 and z>226 and z<258):
 					deck=c_lawn_plot.lerp(c_grass_c,0.2)
 				col=col.lerp(deck,w_po)
+				cover=cover.lerp(GRASS if deck.g>deck.r else HARD,w_po)
 			# Shopping street (S-C)
 			var w_sh=pad_w(p,Vector2(0,191),Vector2(110,77),9.0)
 			if w_sh>0.0:
@@ -202,21 +216,25 @@ func _init():
 				if absf(x)<15.0 or absf(z-158.0)<9.0 or absf(z-213.0)<7.5:
 					shp=slabs(c_walk,x,z,2.2,0.08)
 				col=col.lerp(shp,w_sh)
+				cover=cover.lerp(HARD,w_sh)
 			# Waterfront timber deck (SE)
 			var w_dk=pad_w(p,Vector2(206,256),Vector2(72,30),5.0)
 			if w_dk>0.0:
 				var dk=c_deck_wood if int(floor(z*0.95))%2==0 else c_deck_dark
 				col=col.lerp(dk,w_dk)
+				cover=cover.lerp(WOOD,w_dk)
 
 			# --- 3. Park trails.
 			for tr in L.TRAILS:
 				var dt=L.dist_to_segment(p,tr[0],tr[1])
+				cover=cover.lerp(DIRT,1.-smoothstep(2.93,3.47,dt))
 				if dt<3.2:
 					col=c_trail
 					if dt>2.7:col=c_trail.darkened(0.10)
 
 			# --- 4. Swimming pool.
 			var pd_sdf=L.pool_sdf(p)
+			if pd_sdf<1.8:cover=HARD
 			if pd_sdf<1.8 and pd_sdf>=0.0:
 				col=c_pool_coping
 			elif pd_sdf<0.0:
@@ -234,6 +252,7 @@ func _init():
 				for pad in park.CLEARINGS:
 					if pad[0]!=park.PICNIC:trail=minf(trail,p.distance_to(pad[0])-pad[1])
 				if park.in_bed(p):
+					cover=DIRT
 					col=Color("a88d69").lerp(Color("c3b28a"),.48+.26*n1+.17*mottling+.06*speck)
 					for bridge in park.BRIDGES:
 						var local=(p-bridge[0]).rotated(bridge[1])
@@ -242,7 +261,9 @@ func _init():
 					var path_col=Color("dfbb87").lerp(Color("ba935f"),.32+.2*mottling+.12*speck)
 					path_col=path_col.darkened(.11*smoothstep(-.75,0.,trail))
 					var glade=smoothstep(5.,12.,p.distance_to(park.PICNIC))
-					col=col.lerp(path_col,glade*(1.-smoothstep(-.2,.25,trail+edge)))
+					var path_weight=glade*(1.-smoothstep(-.2,.25,trail+edge))
+					col=col.lerp(path_col,path_weight)
+					cover=cover.lerp(DIRT,path_weight)
 				elif x< -18. and z< -54.:
 					var leafy=Color("356f3b").lerp(Color("7ba744"),.45+.24*mottling+.24*n2+.052*speck)
 					col=col.lerp(leafy,.68*smoothstep(0.,15.,minf(-x-18.,-z-54.)))
@@ -301,6 +322,7 @@ func _init():
 
 			# --- 7. Spawn plaza rings and radial joints.
 			if not on_road and pr<=L.PLAZA_R+2.0:
+				cover=HARD
 				var seg=atan2(p.y,p.x)
 				var band=int(floor(pr/3.6))
 				col=c_plaza if band%2==0 else c_plaza.lerp(Color("dbcfb8"),0.65)
@@ -342,10 +364,12 @@ func _init():
 					# Narrow grass verge holding the promenade off the town lots.
 					col=col.lerp(rockc.lerp(c_grass_b,0.75)*(1.0-sand_w)+c_grass_b*sand_w,0.55)
 
+			mask.set_pixel(px,py,cover)
 			img.set_pixel(px,py,Color(col.r,col.g,col.b,1.0))
 			var rcol=col.lerp(c_line,paint_alpha) if shore>=14.0 else col
 			rad_src.set_pixel(px,py,Color(rcol.r,rcol.g,rcol.b,1.0))
 
+	mask.save_png("res://island/terrain_weights.png")
 	img.save_png("res://island/ground.png")
 	# Exact 2-step 4x4 box downsample so thin vertical/horizontal road lines never drop out.
 	rad_src.resize(1024,1024,Image.INTERPOLATE_BILINEAR)

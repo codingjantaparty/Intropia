@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://burmky1awexr1"
-path="res://.godot/imported/delinquents_hairs_0.png-da7d09ce8a65c0901382cf43ad0065c1.ctex"
+path.s3tc="res://.godot/imported/delinquents_hairs_0.png-da7d09ce8a65c0901382cf43ad0065c1.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f2372b4fa0596f1a51000da726752fff"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://characters/male/hairstyles/delinquents_hairs_0.png"
-dest_files=["res://.godot/imported/delinquents_hairs_0.png-da7d09ce8a65c0901382cf43ad0065c1.ctex"]
+dest_files=["res://.godot/imported/delinquents_hairs_0.png-da7d09ce8a65c0901382cf43ad0065c1.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

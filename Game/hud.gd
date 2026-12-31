@@ -57,6 +57,8 @@ func guide_items(g):
 	var items=[]
 	if g.social:
 		items=g.social.guide_items()
+	elif g.has_method("riding") and g.riding():
+		items=[["MOUSE","Look"],["WHEEL","Zoom"],["V","Camera"],["E","Exit Ride"],["T","Reset"]]
 	elif g.Rest.active(g.solo_action):
 		items=g.Rest.guide(g.solo_action)
 	elif g.driving:
@@ -65,7 +67,7 @@ func guide_items(g):
 		var entry="Vehicle"
 		var nearby=g.nearest_vehicle()
 		if nearby:entry="Taxi" if nearby.get_meta("taxi",false) else "Car"
-		var idx=g.hangouts.nearest(g.pos)
+		var idx=g.hangouts.nearest(g.player.position)
 		var seat=g.hangouts.get_seat(idx)
 		items=[["WASD","Move"],["SHIFT","Sprint"],["SPACE","Jump"],["Z","Dance"],["C",seat.label if seat else "Furniture"],["L","Ground sit"],["B","Emotes"],["E",entry],["T","Reset"]]
 	return items
@@ -190,12 +192,26 @@ func _draw():
 	draw_rect(Rect2(left+28,78,133,10),Color("504059"))
 	draw_rect(Rect2(left+28,78,133*g.health/100.0,10),PINK if g.health>25 else Color("ff542e"))
 	text(left+171,88,str(ceili(g.health)),15)
-	if not g.driving and not g.solo_action and not (g.social and (g.social.busy() or g.social.nearby)) and g.pos.distance_to(g.city.stall.point)<=g.city.cfg.chaiRange:text(w/2-96,h-180,"E   CHAI   Rs %d"%g.city.cfg.chaiCost,17,MINT)
+	var riding_now=g.has_method("riding") and g.riding()
+	if not g.driving and not riding_now and not g.solo_action and not (g.social and (g.social.busy() or g.social.nearby)) and g.pos.distance_to(g.city.stall.point)<=g.city.cfg.chaiRange:text(w/2-96,h-180,"E   CHAI   Rs %d"%g.city.cfg.chaiCost,17,MINT)
+	elif riding_now:
+		var mode_lbl="3rd Person" if g.ride.pov else "1st Person"
+		var pill_y=68 if (g.room and g.room.running) else 24
+		panel(w/2-176,pill_y,352,38)
+		text(w/2-154,pill_y+25,"E   Exit Ride      •      V   %s"%mode_lbl,16,MINT,true)
+	elif not g.driving and not g.solo_action and not (g.social and (g.social.busy() or g.social.field.visible)):
+		var isl=Island.builder
+		if isl and isl.has_method("nearest_ride"):
+			var nr=isl.nearest_ride(g.pos)
+			if nr=="coaster" or nr=="ferris":
+				var rlabel="ROLLER COASTER" if nr=="coaster" else "FERRIS WHEEL"
+				panel(w/2-155,h-194,310,38)
+				text(w/2-135,h-169,"E   RIDE %s"%rlabel,16,MINT,true)
 	text(left,116,"₹ "+str(g.cash),17,MINT)
 	text(w-134,116,str(int(Engine.get_frames_per_second()))+" FPS",14)
 	text(left,139,["LOW","MEDIUM","HIGH"][g.quality]+"    /    F2   GRAPHICS",12)
 	radar(g)
-	if not g.driving and not g.solo_action and not (g.social and (g.social.busy() or g.social.menu or g.social.player_menu or g.social.field.visible)):weapons(g.combat,w,h)
+	if not g.driving and not riding_now and not g.solo_action and not (g.social and (g.social.busy() or g.social.menu or g.social.player_menu or g.social.field.visible)):weapons(g.combat,w,h)
 	if g.driving:
 		var condition=g.city.damage[g.car]
 		var top_mps=g.city.top_speed(g.car)
@@ -221,7 +237,7 @@ func _draw():
 		elif condition.fire>0:text(w/2-122,h-188,"E   BAIL OUT    %.1fs"%g.city.damage[g.car].fire,22,GOLD,true)
 	if not (g.social and g.social.field.visible):
 		draw_corner_guide(g,h)
-	if not g.social and g.solo_menu and not g.paused and not g.driving:
+	if not g.social and g.solo_menu and not g.paused and not g.driving and not riding_now:
 		var ex=w*.5-208
 		panel(ex,121,416,256)
 		text(ex+22,158,"QUICK EMOTES",20,GOLD,true)

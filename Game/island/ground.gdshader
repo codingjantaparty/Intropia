@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_schlick_ggx;
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D coverage : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D detail_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grove_shade : filter_linear, repeat_disable;
 uniform float map_span = 640.0;
 varying vec2 wp;
@@ -108,61 +110,141 @@ float ang_dist(float a, float b) {
 	return abs(mod(a - b + ROAD_PI, ROAD_TAU) - ROAD_PI);
 }
 
+// Repeating stone joints, analytically filtered at grazing angles. The
+// shorter edges are staggered to avoid long lines through the whole plaza.
+float seam(float distance_m, float width, float aa) {
+	return (1.0-smoothstep(width-aa, width+aa, abs(distance_m)))*min(1.,width/max(aa,.001)*1.45);
+}
+
+vec3 paving(vec2 p, vec2 size, vec3 stone, float grain, float aa) {
+	vec2 t = p/size;
+	t.x += .5*mod(floor(t.y),2.);
+	vec2 joints = (.5-abs(fract(t)-.5))*size;
+	float dist = min(joints.x,joints.y);
+	float piece = hash(floor(t));
+	float joint = seam(dist,.012,aa);
+	float lip = seam(dist,.028,aa);
+	float tone = 1.+(piece-.5)*.092 + grain*.14;
+	return stone*(tone-.34*joint+.09*(lip-joint));
+}
+
+vec3 plaza(vec2 p, float grain, float aa) {
+	float radius = length(p);
+	float a = atan(p.y,p.x)/ROAD_TAU;
+	// A ring of cut sandstone around the fountain and a second along
+	// the furniture circle, with narrow brass-colored edging.
+	float ring = min(min(abs(radius-12.5),abs(radius-19.1)),abs(radius-31.65));
+	float inset = 1.-smoothstep(.47-aa,.47+aa,ring);
+	float trim = seam(abs(ring-.53),.045,aa);
+	float row=floor(radius/.8);
+	float count=8.*max(1.,floor((row+.5)*.46));
+	vec2 t=vec2(a*count+mod(row,2.)*.5,radius/.8);
+	vec2 joints=(.5-abs(fract(t)-.5))*vec2(radius*ROAD_TAU/count,.8);
+	float block=hash(vec2(mod(floor(t.x),count),row));
+	float d=min(joints.x,joints.y);
+	float grout=seam(d,.012,aa);
+	vec3 base=mix(vec3(.524,.459,.381),vec3(.609,.557,.471),block);
+	base=mix(base,vec3(.392,.279,.208),inset);
+	base=mix(base,vec3(.68,.51,.274),trim);
+	return base*(1.+grain*.14-.31*grout+.083*(seam(d,.03,aa)-grout));
+}
+
+vec3 timber(vec2 p, float grain, float aa) {
+	float row=floor(p.y/.265);
+	vec2 t=vec2((p.x+hash(vec2(7.,row))*3.4)/3.4,p.y/.265);
+	vec2 d=(.5-abs(fract(t)-.5))*vec2(3.4,.265);
+	float split=seam(min(d.x,d.y),.008,aa);
+	float fibers=vnoise(p*vec2(.9,32.));
+	vec3 board=mix(vec3(.342,.193,.111),vec3(.523,.33,.188),hash(floor(t)));
+	return board*(.96+.13*fibers+.1*grain-.53*split);
+}
+
 void fragment() {
-	float sd = island_sdf(wp);
-	// Clip cleanly right at the organic island shoreline (eliminates outer square halo!)
-	if (sd > 1.2) {
-		discard;
-	}
-	vec2 uv = wp / map_span + 0.5;
-	vec3 col = texture(atlas, uv).rgb * 0.72;
-	float cam_d = distance(CAMERA_POSITION_WORLD.xz, wp);
-	float near = 1.0 - smoothstep(28.0, 130.0, cam_d);
-
-	// Detect material class from baked albedo for infinite-resolution procedural texture!
-	float sat = max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b));
-	float lum = dot(col, vec3(0.299, 0.587, 0.114));
-	bool is_grass = (col.g > col.r * 1.12 && col.g > col.b * 1.18);
-	bool is_pave = (sat < 0.12 && lum > 0.42 && !is_grass);
-	bool is_water = (col.b > col.r * 1.28 && col.b > 0.25);
-
-	float rough = 0.88;
-	float spec = 0.18;
-
-	if (is_grass) {
-		// Natural meadow blades & sun-dappled lawn variation
-		float clumps = vnoise(wp * 0.16);
-		float fine = vnoise(wp * 2.4);
-		col *= mix(0.88, 1.09, clumps);
-		col += (fine - 0.5) * 0.048 * near;
-		rough = 0.94;
-		spec = 0.10;
-	} else if (is_water) {
-		// Recessed pool/lake bed tint underneath real translucent 3D water planes
-		float caust = sin(wp.x * 0.65 + TIME * 1.1) * cos(wp.y * 0.65 - TIME * 0.9);
-		col += vec3(0.04, 0.08, 0.10) * smoothstep(0.15, 0.85, caust);
-		rough = 0.20;
-		spec = 0.65;
-	} else if (is_pave) {
-		// Crisp sidewalk / courtyard / pool deck slab joints
-		vec2 cell = abs(fract(wp * 0.5) - 0.5);
-		float joint = smoothstep(0.455, 0.49, max(cell.x, cell.y)) * near;
-		float speck = (vnoise(wp * 4.2) - 0.5) * 0.032 * near;
-		col = col * (1.0 - joint * 0.10) + speck;
-		rough = 0.82;
-		spec = 0.22;
+	float sd=island_sdf(wp);
+	float shore=-sd;
+	vec2 uv=wp/map_span+.5;
+	float cam_d=distance(CAMERA_POSITION_WORLD.xz,wp);
+	float near=1.-smoothstep(28.,130.,cam_d);
+	float px=clamp(.5*(length(dFdx(wp))+length(dFdy(wp))),.002,.48);
+	// A 3.2 m tile holds blade strokes, fine stones and mineral grain.
+	// A rotated second scale breaks up repetition at walking distance.
+	vec4 fine=texture(detail_map,wp/3.2);
+	vec4 secondary=texture(detail_map,mat2(vec2(.8,.6),vec2(-.6,.8))*wp/5.87);
+	vec4 broad=texture(detail_map,wp/25.6);
+	float grain=(fine.b-.5)+.56*(secondary.b-.5);
+	float flecks=(fine.g-.45)+.65*(secondary.g-.45);
+	float patchiness=(broad.a-.5)*.84+(secondary.a-.5)*.32;
+	vec2 bend=vec2(broad.g-.45,broad.b-.5)*1.75+vec2(flecks,grain)*.45;
+	vec3 weight=texture(coverage,uv+bend/map_span).rgb;
+	vec3 paint_base=texture(atlas,uv).rgb;
+	float soil=weight.r+weight.g;
+	float cover=smoothstep(.07,.93,soil+grain*.22);
+	float path=smoothstep(.04,.96,weight.g/max(soil,.001)+flecks*.26);
+	float turf=cover*(1.-path);
+	float rough=.87;
+	float spec=.14;
+	float pr=length(wp);
+	vec3 col;
+	if (pr<34.2) {
+		col=plaza(wp,grain,px);
+	} else if (wp.x>150. && wp.x<195. && wp.y>6. && wp.y<66.) {
+		col=paving(wp,vec2(1.5),vec3(.092,.08,.145),grain,px);
+	} else if (wp.x< -120. && wp.y>122. && paint_base.b>paint_base.r*1.25) {
+		// Preserve the underwater bed and the pool's separate ripple surface.
+		col=paint_base*.69;
+		rough=.24;
+		spec=.44;
 	} else {
-		// Wood decking / sand / trails micro-grain
-		float fine = (vnoise(wp * 3.1) - 0.5) * 0.04 * near;
-		col += fine;
-		rough = 0.88;
+		vec3 base=vec3(.538,.495,.429);
+		vec2 size=vec2(1.28,.78);
+		if (wp.x>16. && wp.y< -38.) {
+			// Warm midway, with darker inset bands along the tile modules.
+			vec2 band=abs(fract((wp+2.)/8.)-.5)*8.;
+			float border=1.-smoothstep(.19-px,.19+px,min(band.x,band.y));
+			base=mix(vec3(.561,.448,.306),vec3(.431,.305,.206),border);
+			size=vec2(1.,.5);
+		} else if (wp.x< -120. && wp.y>110.) {
+			base=vec3(.558,.527,.477);
+			size=vec2(.92,.61);
+		} else if (wp.x>120. && wp.y<100.) {
+			base=vec3(.233,.209,.31);
+		}
+		col=paving(wp,size,base,grain,px);
+		if (weight.b>.001) col=mix(col,timber(wp,grain,px),weight.b);
+		if (cover>.001) {
+			// The outer blade tips are warmer, with broken soil showing
+			// through along worn trail shoulders.
+			float forest=smoothstep(12.,39.,-wp.x)*smoothstep(40.,85.,-wp.y);
+			vec3 grass=mix(vec3(.233,.386,.158),vec3(.185,.322,.144),forest);
+			float blade=(fine.r-.46)+.65*(secondary.r-.46);
+			grass+=vec3(.145,.16,.056)*patchiness+vec3(.20,.239,.078)*blade;
+			grass+=vec3(.046,.035,.004)*(broad.r-.4);
+			float border=1.-smoothstep(.0,.89,abs(weight.r-.5)*2.);
+			grass=mix(grass,vec3(.307,.264,.131)+grain*.085,border*.69);
+			vec3 clay=mix(vec3(.475,.342,.216),vec3(.617,.477,.295),clamp(.45+patchiness,.0,1.));
+			if (wp.x< -15. && wp.y< -40.) clay=mix(clay,paint_base*.665,.37);
+			clay+=vec3(.19,.17,.134)*flecks+vec3(.088)*grain;
+			col=mix(col,mix(grass,clay*(1.-border*.12),path),cover);
+			rough=mix(rough,.96,turf);
+			spec=mix(spec,.08,turf);
+		}
 	}
-
-	// --- Infinite-resolution procedural roads, curbs, edge lines, dashes & zebra crossings ---
-	float shore = -sd;
+	if (shore<17.) {
+		float beach=max(smoothstep(30.,95.,wp.y),smoothstep(10.,85.,wp.y+wp.x*.6));
+		float edge=shore+bend.x*.89+patchiness*.5;
+		float damp=1.-smoothstep(.3,5.6,edge);
+		vec3 sand=mix(vec3(.618,.508,.348),vec3(.365,.273,.173),damp);
+		sand+=grain*.091+flecks*.095+patchiness*.084;
+		vec3 rock=vec3(.314,.295,.264)+flecks*.22+grain*.128+patchiness*.155;
+		vec3 bank=mix(rock,sand,beach);
+		vec3 walk=paving(wp,vec2(1.42,.71),vec3(.44,.388,.322),grain,px);
+		bank=mix(bank,walk,smoothstep(10.,10.5,edge));
+		col=mix(bank,col,smoothstep(13.7,15.4,edge));
+		rough=mix(rough,.43,damp);
+		spec=mix(spec,.34,damp);
+	}
 	float road_zone = smoothstep(13.6, 14.3, shore);
 	if (road_zone > 0.001) {
-		float pr = length(wp);
 		float d_ring = abs(pr - RING_MID) - RING_HW;
 
 		float d0 = seg_sdf(wp, vec2(0.0, -278.0), vec2(0.0, -46.0), 8.5);
@@ -180,32 +262,27 @@ void fragment() {
 		float d_union = smin(d_ring, d_segs, 1.5);
 
 		if (d_union < 3.6) {
-			float aa_iso = clamp(0.5 * (length(dFdx(wp)) + length(dFdy(wp))), 0.005, 0.45);
+			float aa_iso = clamp(px, 0.005, 0.45);
 			float aa_u = clamp(max(fwidth(d_union), aa_iso), 0.006, 0.45);
 
-			// Sidewalk & curb base
-			vec3 c_curb = vec3(0.922, 0.898, 0.847) * 0.72;
-			vec3 c_walk = vec3(0.851, 0.812, 0.737) * 0.72;
-			vec2 scell = abs(fract(wp / 1.6) - 0.5);
-			float sjoint = smoothstep(0.455, 0.492, max(scell.x, scell.y)) * near;
-			float sspeck = (vnoise(wp * 4.2) - 0.5) * 0.025 * near;
-			vec3 walk_col = c_walk * (1.0 - sjoint * 0.075) + sspeck;
-			float is_curb = 1.0 - smoothstep(0.46 - aa_u, 0.46 + aa_u, d_union);
-			vec3 sw_col = mix(walk_col, c_curb + sspeck * 0.5, is_curb);
-			float sw_mask = 1.0 - smoothstep(3.4 - aa_u, 3.4 + aa_u, d_union);
-
-			// Rich aggregate asphalt micro-grain
-			float grain = vnoise(wp * 3.8) * 0.6 + vnoise(wp * 11.5) * 0.4;
-			float patch = vnoise(wp * 0.22);
-			float tar = smoothstep(0.975, 0.995, abs(sin(wp.x * 0.18 + patch * 1.4))) * 0.028;
-			vec3 c_road = vec3(0.208, 0.224, 0.259) * 0.72;
-			vec3 c_shoulder = vec3(0.161, 0.176, 0.208) * 0.72;
-			vec3 asphalt = c_road * mix(0.84, 0.96, patch) + (grain - 0.5) * 0.065 * (0.35 + 0.65 * near) - vec3(tar * near);
-			vec3 shoulder = c_shoulder * mix(0.88, 0.98, patch) + (grain - 0.5) * 0.045 * near;
-
+			// Staggered pavement, jointed edging and a recessed dark gutter.
+			vec3 walk_col=paving(wp,vec2(1.20,.80),vec3(.48,.462,.43),grain,px);
+			float curb=1.-smoothstep(.36-aa_u,.36+aa_u,d_union);
+			float rim=seam(d_union-.34,.017,aa_u);
+			float reveal=seam(d_union-.063,.028,aa_u);
+			vec3 stone=vec3(.565,.542,.494)+grain*.085;
+			vec3 sw_col=mix(walk_col,stone,curb);
+			sw_col*=1.-.38*rim+.105*reveal;
+			float sw_mask=1.-smoothstep(3.4-aa_u,3.4+aa_u,d_union);
+			float gutter=smoothstep(-.26-aa_u,-.26+aa_u,d_union);
+			vec3 asphalt=vec3(.083,.091,.106)*(1.+.38*patchiness);
+			asphalt+=vec3(.067*grain+.037*flecks);
+			vec3 shoulder=asphalt*.77+vec3(.035,.022,.01)*patchiness;
 			// Dark shoulder right inside road edge (-0.56 .. 0.0)
 			float in_shoulder = smoothstep(-0.56 - aa_u, -0.56 + aa_u, d_union);
 			vec3 rd_col = mix(asphalt, shoulder, in_shoulder);
+			rd_col=mix(rd_col,vec3(.121,.116,.112)+grain*.075,gutter);
+			rd_col*=1.-.52*seam(d_union+.03,.065,aa_u);
 
 			// Razor-sharp white outer/inner edge line (-0.86 .. -0.56) along the exact union contour!
 			float paint = smoothstep(-0.86 - aa_u, -0.86 + aa_u, d_union) * (1.0 - smoothstep(-0.56 - aa_u, -0.56 + aa_u, d_union));
@@ -260,7 +337,8 @@ void fragment() {
 			}
 
 			// Slight road paint weathering so stripes sit naturally on asphalt
-			vec3 c_line = vec3(0.96, 0.95, 0.92) * 0.78 + (grain - 0.5) * 0.025 * near;
+			vec3 c_line = vec3(.616,.606,.56)+grain*.13;
+			paint*=1.-.32*smoothstep(.19,.45,flecks+grain*.62)*near;
 			rd_col = mix(rd_col, c_line, paint);
 
 			// Blend sidewalk -> road asphalt seamlessly across d_union == 0
@@ -268,19 +346,13 @@ void fragment() {
 			vec3 full_road = mix(sw_col, rd_col, road_mask);
 			float any_mask = max(sw_mask, road_mask) * road_zone;
 			col = mix(col, full_road, any_mask);
-			float road_r = mix(0.82, mix(mix(0.68, 0.84, grain), 0.78, paint), road_mask);
-			float road_s = mix(0.22, mix(0.28, 0.16, paint), road_mask);
+			float road_r = mix(0.82, mix(mix(0.68, 0.84, grain+.5), 0.78, paint), road_mask);
+			float road_s = mix(0.22, mix(0.21, 0.13, paint), road_mask);
 			rough = mix(rough, road_r, any_mask);
 			spec = mix(spec, road_s, any_mask);
 		}
 	}
 
-	// Darken wet edge right at the natural sandy/rocky shoreline
-	if (sd > -3.5) {
-		float wet = smoothstep(-3.5, 0.5, sd);
-		col = mix(col, col * 0.72, wet * 0.55);
-		rough = mix(rough, 0.35, wet * 0.5);
-	}
 	if (wp.x < 0.0 && wp.y < 0.0) {
 		float shade = texture(grove_shade, wp / 300.0 + 1.0).r;
 		col *= 1.0 - shade * vec3(0.50, 0.42, 0.45);

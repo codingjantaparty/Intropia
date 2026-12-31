@@ -1,4 +1,5 @@
 extends RefCounted
+const Terrain=preload("res://island/terrain.gd")
 const Plan=preload("res://island/park_plan.gd")
 const L=preload("res://island/layout.gd")
 const Kit=preload("res://kit.gd")
@@ -7,7 +8,7 @@ const MODELS=[
 	preload("res://island/trees/ember.glb"),preload("res://island/trees/palm.glb")]
 const TARGET=[132,132,88,88]
 const TILE=36.
-const NEAR_RANGE=49.
+const NEAR_RANGE=40.
 const WOOD=["93542e","ae693a","ba7843","a16038","b57342"]
 const MODELS_GROUND=preload("res://island/undergrowth/models.res")
 const MOSS=10
@@ -175,14 +176,15 @@ func gazebo():
 		L.add_prop_segment(g+Vector2(-7.,i*2.),g+Vector2(-14.,i*2.),.09,1.18)
 		k.bar(at(g+Vector2(-7.,i*2.),1.1),at(g+Vector2(-14.,i*2.),1.1),.135,"995633")
 
-func ring(p,radius,count):
+func ring(p,radius,count,floor_height=0.):
 	for i in count:
 		var angle=TAU*i/count
 		var q=p+unit(angle)*radius
-		host.bench(k,q.x,q.y,atan2(cos(angle),sin(angle)),"af7648","533b2b")
+		host.bench(k,q.x,q.y,atan2(cos(angle),sin(angle)),"af7648","533b2b",floor_height)
 
 func social_spaces():
 	var g=Plan.BANYAN
+	var by=Terrain.height(g)
 	plant(g,1,23.8)
 	# A low stone circle with radial joints and an open root well.
 	for row in 5:
@@ -191,25 +193,28 @@ func social_spaces():
 		for j in count:
 			var a=(j+.5*(row%2))*TAU/count
 			var q=g+unit(a)*r
-			k.put(q.x,.008,q.y,1.59,.046,TAU*r/count*1.026,pick(["b69a76","ac906f","c6aa89","c2a582"]),"box",0,-a)
-	ring(g,10.8,8)
-	ring(Plan.NORTH,6.45,6)
-	k.put(Plan.NORTH.x,.045,Plan.NORTH.y,5.1,.09,5.1,"a88c72","round")
+			k.put(q.x,by+.008,q.y,1.59,.046,TAU*r/count*1.026,pick(["b69a76","ac906f","c6aa89","c2a582"]),"box",0,-a)
+	ring(g,10.8,8,by)
+	var ny=Terrain.height(Plan.NORTH)
+	ring(Plan.NORTH,6.45,6,ny)
+	k.put(Plan.NORTH.x,ny+.045,Plan.NORTH.y,5.1,.09,5.1,"a88c72","round")
 	plant(Plan.NORTH,1,12.4)
 	for j in 2:
 		var p=Plan.PICNIC+Vector2(-5.+j*10.,3.-j*6.)
-		host.picnic_table(k,p.x,p.y,-.54+j*.87)
+		host.picnic_table(k,p.x,p.y,-.54+j*.87,Terrain.height(p))
 	for j in 4:
 		var p=Plan.TERRACE+Vector2(-5.+10.*(j%2),-5.+floor(j/2.)*10.)
-		host.cafe_table(k,p.x,p.y,j*.83,"f1d19c","4e392a","edb674")
-		host.umbrella(k,p.x,p.y,"f6b966" if j%2 else "eee4cc","fff4df")
+		var ty=Terrain.height(p)
+		host.cafe_table(k,p.x,p.y,j*.83,"f1d19c","4e392a","edb674",ty)
+		host.umbrella(k,p.x,p.y,"f6b966" if j%2 else "eee4cc","fff4df",ty)
 	for delta in [-1.,1.]:
-		host.bench(k,Plan.TERRACE.x+delta*9.5,Plan.TERRACE.y,delta*PI/2)
+		var bp=Vector2(Plan.TERRACE.x+delta*9.5,Plan.TERRACE.y)
+		host.bench(k,bp.x,bp.y,delta*PI/2,"a86c3e","2a323b",Terrain.height(bp))
 	for spot in Plan.SECLUDED:
-		host.bench(k,spot.x,spot.y,PI if spot.y> -100. else 0.)
+		host.bench(k,spot.x,spot.y,PI if spot.y> -100. else 0.,"a86c3e","2a323b",Terrain.height(spot))
 		clear_spots.append(spot)
-	for spot in [Vector2(-159,-201),Vector2(-67,-143),Vector2(-103,-146),Vector2(-242,-177)]:
-		host.bench(k,spot.x,spot.y,PI if spot.y< -190. else 0.)
+	for spot in Plan.BANK_SEATS:
+		host.bench(k,spot.x,spot.y,PI if spot.y< -190. else 0.,"a86c3e","2a323b",Terrain.height(spot))
 		clear_spots.append(spot)
 
 func cliff():
@@ -248,14 +253,17 @@ func plant(p,type,h):
 	var radius=w*[.034,.156,.127,.042][type]
 	var angle=rng.randf_range(0,TAU)
 	var depth=[.045,h*.008,h*.028,.035][type]
-	var xf=Transform3D(Basis(Vector3.UP,angle)*Basis.from_scale(Vector3(w,h,w)),at(p,-depth))
+	var y=Terrain.height(p)
+	# Keep trunks upright, sinking the uphill root flare into the grade.
+	depth+=minf(.15,radius*(1.-Terrain.normal(p).y)*2.)
+	var xf=Transform3D(Basis(Vector3.UP,angle)*Basis.from_scale(Vector3(w,h,w)),at(p,y-depth))
 	var tint=Color.from_hsv(rng.randf_range(.09,.3),rng.randf_range(0.,.13),rng.randf_range(.84,1.))
 	var tile=Vector3i(floori(p.x/TILE),type,floori(p.y/TILE))
 	if not tiles.has(tile):tiles[tile]=[]
 	tiles[tile].append([xf,tint])
 	counts[type]+=1
 	trees.append([p,type,h,w])
-	L.add_prop_circle(p,radius,h*.72)
+	L.add_prop_circle(p,radius,y+h*.72)
 
 func available(p,margin):
 	if p.x> -16 or p.x< -276 or p.y< -266 or p.y> -43:return false
@@ -368,7 +376,7 @@ func draw_forest():
 				shadow.material_override=materials[tile.y]
 				shadow.custom_aabb=obj.custom_aabb
 				shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-				shadow.visibility_range_end=70.
+				shadow.visibility_range_end=42.
 				k.node.add_child(shadow)
 				obj.visibility_range_begin=NEAR_RANGE
 			k.node.add_child(obj)
@@ -389,7 +397,7 @@ func shade_ground(loading):
 				var shade=(1.-smoothstep(0.,1.,d))*.65+.3*exp(-d*10.)
 				var prior=atlas.get_pixel(x,y).r
 				atlas.set_pixel(x,y,Color(prior+shade*(1.-prior),0,0))
-	ground.mesh.material.set_shader_parameter("grove_shade",ImageTexture.create_from_image(atlas))
+	ground.material_override.set_shader_parameter("grove_shade",ImageTexture.create_from_image(atlas))
 
 func cover(p):
 	var key=Vector2i((p/52.).floor())
@@ -401,7 +409,8 @@ func cover(p):
 
 func tuft(batch,p,id,s,yaw,tint):
 	var key=MODELS_GROUND.get_item_name(id)
-	batch.put(p.x,-.014*s,p.y,s,s,s,tint,key,0,yaw)
+	var basis=Basis(Quaternion(Vector3.UP,Terrain.normal(p)))*Basis(Vector3.UP,yaw)
+	batch.add(key,Transform3D(basis.scaled(Vector3.ONE*s),at(p,Terrain.height(p)-.021*s)),tint)
 
 func patch(p,palette,scale,count):
 	# Clumps of related plants read as one patch. Neighbouring sprays vary
@@ -424,8 +433,10 @@ func place_rock(batch,p,size,id,yaw,tint):
 	# uneven undersides just into the turf without burying their texture.
 	var depth=.11 if id!=MOSS else .065
 	var height=MODELS_GROUND.get_item_mesh(id).get_aabb().size.y
-	batch.put(p.x,-size*depth,p.y,size,size,size,tint,key,0,yaw)
-	L.add_prop_circle(p,size*.43,size*(height-depth))
+	var base=Terrain.height(p)
+	var basis=Basis(Quaternion(Vector3.UP,Terrain.normal(p)))*Basis(Vector3.UP,yaw)
+	batch.add(key,Transform3D(basis.scaled(Vector3.ONE*size),at(p,base-size*depth)),tint)
+	L.add_prop_circle(p,size*.43,base+size*(height-depth))
 
 func stone(p,size,id):
 	place_rock(cover(p),p,size,id,rng.randf_range(0.,TAU),pick(ROCK_TINT))
@@ -476,8 +487,11 @@ func scatter(loading):
 		if tree[1]==1 and rng.randf()<.6:
 			var p=pos+Vector2(3.,0)
 			if available(p,1.5):
-				cover(p).bar(at(p,.14),at(p+Vector2(1.38,.64),.09),.19,"664023","round")
-				cover(p).bar(at(p+Vector2(.8,.34),.11),at(p+Vector2(1.24,-.22),.07),.09,"6c492b","round")
+				var end=p+Vector2(1.38,.64)
+				var fork=p+Vector2(.8,.34)
+				var tip=p+Vector2(1.24,-.22)
+				cover(p).bar(at(p,Terrain.height(p)+.14),at(end,Terrain.height(end)+.09),.19,"664023","round")
+				cover(p).bar(at(fork,Terrain.height(fork)+.11),at(tip,Terrain.height(tip)+.07),.09,"6c492b","round")
 	for j in plan.trails.size():
 		if loading:await loading.stage(29.+2.*j/plan.trails.size())
 		var trail=plan.trails[j]
@@ -508,6 +522,6 @@ func scatter(loading):
 		group.finish()
 		for obj in group.node.get_children():
 			var rock=obj.multimesh.mesh.resource_name.begins_with("forest_")
-			obj.visibility_range_end=176. if rock else 114.
+			obj.visibility_range_end=115. if rock else 72.
 			if not rock:obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 

@@ -143,7 +143,13 @@ func begin(kind):
 	attack_pitch=clampf(atan2(delta.y,Vector2(delta.x,delta.z).length()),-0.73,0.47)
 
 func floor_y(p):
-	return preload("res://island/park_plan.gd").deck_y(Vector2(p.x,p.z))
+	var p2=Vector2(p.x,p.z)
+	const Layout=preload("res://island/layout.gd")
+	if Layout.DOCK_RECT.has_point(p2):return Layout.DOCK_HEIGHT
+	if Layout.Nova.SITE.has_point(p2):
+		return Layout.Nova.floor_y(p)
+	var deck=maxf(preload("res://island/park_plan.gd").deck_y(p2),Layout.coaster_deck_y(p2,p.y))
+	return maxf(deck,preload("res://island/terrain.gd").height(p2))
 
 func solid(p,vehicles=game.fleet):
 	if not game.clear_at(p,0.04,true):return true
