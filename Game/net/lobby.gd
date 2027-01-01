@@ -2,11 +2,12 @@ extends Control
 signal solo
 const Avatar=preload("res://net/avatar.gd")
 const Hero=preload("res://hero.gd")
-const PREVIEWS=preload("res://characters/appearance_previews.png")
+const PREVIEWS=preload("res://assets/Characters/appearance_previews.png")
 # Cheek colors sampled from the five rows of the portrait sheet.
 const SWATCHES=[
 	["ffb392","ffcba3","ffa579","e1845e","a55c41"],
 	["ffbaa2","ffd3b4","ffac86","e58968","a85f47"],
+	["ffc8a0","ffe4b2","ffb984","f19265","af6444"],
 ]
 const INK=Color("131418")
 const TILE=Color("1c1e24")
@@ -29,7 +30,10 @@ var choice=Vector3i.ZERO
 var character=0
 var player_buttons=[]
 var hair_label
-var hair_choices=[0,0]
+var hair_choices=[0,0,0]
+var female_model=1
+var model_picker:Control
+var model_name:Label
 var preview_camera:Camera3D
 var zoom_button:Button
 var close_up=false
@@ -160,7 +164,7 @@ func _ready():
 	panel(stage,29,112,170,222,Color("131418e0"),Color("ffffff25"),8)
 	text(stage,"CHARACTER",42,124,140,22,11,WHITE,true)
 	for i in 2:
-		var pick=button(stage,Hero.NAMES[i],42,151+i*46,144,40,select_player.bind(i),TILE,WHITE,14,LINE)
+		var pick=button(stage,Hero.NAMES[i],42,151+i*46,144,40,select_gender.bind(i),TILE,WHITE,14,LINE)
 		player_buttons.append(pick)
 		appearance_controls.append(pick)
 	text(stage,"OUTFIT",42,254,144,22,11,WHITE,true)
@@ -168,6 +172,12 @@ func _ready():
 	outfit_label=text(stage,"",72,281,84,40,14,WHITE,true,1)
 	for s in [-1,1]:
 		appearance_controls.append(button(stage,"‹" if s<0 else "›",42 if s<0 else 154,281,32,40,cycle.bind(0,s),Color.TRANSPARENT,GOLD,20))
+	model_picker=panel(stage,29,341,170,84,Color("131418e0"),Color("ffffff25"),8)
+	text(model_picker,"FEMALE MODEL",13,5,144,22,11,WHITE,true)
+	panel(model_picker,13,31,144,40,Color(INK.r,INK.g,INK.b,.9),LINE)
+	model_name=text(model_picker,"",45,31,80,40,14,WHITE,true,1)
+	for s in [-1,1]:
+		appearance_controls.append(button(model_picker,"‹" if s<0 else "›",13 if s<0 else 125,31,32,40,cycle_model,Color.TRANSPARENT,GOLD,20))
 	panel(stage,590,435,120,36,Color(INK.r,INK.g,INK.b,.82))
 	text(stage,"Drag to rotate",590,435,120,36,12,WHITE,false,1)
 	zoom_button=button(stage,"Close-up",42,435,144,36,toggle_zoom,TILE,GOLD,14,LINE)
@@ -286,7 +296,7 @@ func _process(dt):
 	actor.rotation.y=lerp_angle(actor.rotation.y,target_angle,1-exp(-dt*12))
 	var zoom=1-exp(-dt*15)
 	preview_camera.size=lerpf(preview_camera.size,0.595 if close_up else 2.17,zoom)
-	preview_camera.position.y=lerpf(preview_camera.position.y,[1.575,1.455][character] if close_up else 0.922,zoom)
+	preview_camera.position.y=lerpf(preview_camera.position.y,[1.615,1.455,1.485][character] if close_up else 0.922,zoom)
 	actor.pose(motion,dt)
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):turning=false
 
@@ -298,9 +308,9 @@ func mark_option(pick:Button,selected:bool):
 
 func refresh_options():
 	outfit_label.text=Avatar.options(character,0)[choice.x]
-	hair_label.text="HAIR / HAT" if character==1 else "HAIRSTYLE"
+	hair_label.text=["HAIRSTYLE","HAIR / HAT","HAIR COLOUR"][character]
 	var names=Avatar.options(character,1)
-	var cell=Vector2(PREVIEWS.get_size())/Vector2(Avatar.options(0,1).size()+Avatar.options(1,1).size(),Avatar.SKIN.size())
+	var cell=Vector2(PREVIEWS.get_size())/Vector2(Avatar.hair_column(Hero.MODELS.size()),Avatar.SKIN.size())
 	for i in hair_buttons.size():
 		var tile=hair_buttons[i]
 		var pick=tile.button
@@ -314,7 +324,7 @@ func refresh_options():
 		tile.backdrop.get_theme_stylebox("panel").bg_color=Color("e6be91") if i==choice.y else Color("888291")
 		tile.backdrop.size.x=pick.size.x-4
 		tile.image.size.x=tile.backdrop.size.x
-		var column=i+(Avatar.options(0,1).size() if character==1 else 0)
+		var column=i+Avatar.hair_column(character)
 		tile.image.texture.region=Rect2(Vector2(column,choice.z)*cell,cell)
 	for i in tone_buttons.size():
 		var tile=tone_buttons[i]
@@ -325,9 +335,11 @@ func refresh_options():
 		tile.swatch.get_theme_stylebox("panel").bg_color=Color(SWATCHES[character][i])
 
 func refresh_character():
+	model_picker.visible=character!=0
+	model_name.text="Zoya" if character==Hero.ZOYA else "Classic"
 	refresh_options()
 	for i in 2:
-		var on=character==i
+		var on=mini(character,1)==i
 		var pick=player_buttons[i]
 		var bg=GOLD if on else Color(INK.r,INK.g,INK.b,0.72)
 		var bdr=GOLD if on else LINE
@@ -399,8 +411,14 @@ func join_existing_room(rtitle:String):
 	if is_instance_valid(input_target):input_target.text=rtitle
 	connect_room()
 
+func select_gender(index:int):
+	select_player(0 if index==0 else female_model)
+
+func cycle_model():
+	select_player(1 if female_model==Hero.ZOYA else Hero.ZOYA)
+
 func select_player(char_id):
-	var target=clampi(int(char_id),0,1)
+	var target=clampi(int(char_id),0,Hero.MODELS.size()-1)
 	if room.peer or room.online or character==target:return
 	var old_default=Hero.NAMES[character]
 	var new_default=Hero.NAMES[target]
@@ -409,6 +427,7 @@ func select_player(char_id):
 		input_name.text=nick
 	hair_choices[character]=choice.y
 	character=target
+	if character!=0:female_model=character
 	choice.y=hair_choices[character]
 	set_close_up(false)
 	var angle=actor.rotation.y

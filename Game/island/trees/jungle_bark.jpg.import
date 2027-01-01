@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cbj4vclm2kqnt"
 path.s3tc="res://.godot/imported/jungle_bark.jpg-e2e0be164439d3564c54f124057ecf30.s3tc.ctex"
+path.etc2="res://.godot/imported/jungle_bark.jpg-e2e0be164439d3564c54f124057ecf30.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://island/trees/jungle_bark.jpg"
-dest_files=["res://.godot/imported/jungle_bark.jpg-e2e0be164439d3564c54f124057ecf30.s3tc.ctex"]
+dest_files=["res://.godot/imported/jungle_bark.jpg-e2e0be164439d3564c54f124057ecf30.s3tc.ctex", "res://.godot/imported/jungle_bark.jpg-e2e0be164439d3564c54f124057ecf30.etc2.ctex"]
 
 [params]
 

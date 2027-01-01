@@ -14,6 +14,7 @@ var ferris_cabins=[]
 var carousel_rot:Node3D
 var swing_rot:Node3D
 var dance_rings=[]
+var cafe=L.Cafe.new()
 var boat_node:Node3D
 const COASTER_SCENE=preload("res://island/rides/roller_coaster.glb")
 const COASTER_POS=Vector3(128.0,0.0,-214.0)
@@ -65,6 +66,12 @@ var _ext_tree_batches={}
 var _ext_tree_meshes={}
 var _ext_tree_mats={}
 var _ext_tree_rng=RandomNumberGenerator.new()
+var _ext_near:Array[MultiMeshInstance3D]=[]
+var _ext_far:Array[MultiMeshInstance3D]=[]
+var _ext_shadows:Array[MultiMeshInstance3D]=[]
+var _coast_tiles={}
+var _coast_objs:Array[MultiMeshInstance3D]=[]
+var _coaster_meshes:Array[MeshInstance3D]=[]
 var anim_time=0.0
 var plots=[]
 var built_plots={}
@@ -329,6 +336,7 @@ func build(host,loading=null):
 	for kit in [k_env,k_plaza,k_park,k_amuse,k_house,k_club,k_pool,k_shop,k_relax]:
 		kit.finish()
 		_flush_ext_trees(kit.node)
+	_flush_coast_rocks()
 
 var _mat_cache={}
 
@@ -463,6 +471,7 @@ func _flush_ext_trees(parent_node:Node3D):
 			obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if lod==0:
 				obj.visibility_range_end=EXT_TREE_NEAR
+				_ext_near.append(obj)
 			else:
 				var shadow=MultiMeshInstance3D.new()
 				shadow.name="ExtTreeShadow_%d"%species
@@ -473,8 +482,53 @@ func _flush_ext_trees(parent_node:Node3D):
 				shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 				shadow.visibility_range_end=42.0
 				parent_node.add_child(shadow)
+				_ext_shadows.append(shadow)
 				obj.visibility_range_begin=EXT_TREE_NEAR
+				obj.visibility_range_end=320.0
+				_ext_far.append(obj)
 			parent_node.add_child(obj)
+
+func _coast_cover(parent_node:Node3D,x:float,z:float):
+	var key=Vector2i(floori(x/52.0),floori(z/52.0))
+	if not _coast_tiles.has(key):
+		var group=Kit.new(parent_node)
+		group.node.name="CoastRocks_%d_%d"%[key.x,key.y]
+		var origin=Vector3((key.x+0.5)*52.0,0.0,(key.y+0.5)*52.0)
+		group.node.position=origin
+		group.frame=Transform3D(Basis.IDENTITY,-origin)
+		_coast_tiles[key]=group
+	return _coast_tiles[key]
+
+func _flush_coast_rocks():
+	for group in _coast_tiles.values():
+		group.finish()
+		for obj in group.node.get_children():
+			if obj is MultiMeshInstance3D:
+				obj.visibility_range_end=115.0
+				_coast_objs.append(obj)
+	_coast_tiles.clear()
+
+func apply_quality(q:int)->void:
+	park.apply_quality(q)
+	L.Nova.apply_quality(q)
+	var near=[16.0,30.0,EXT_TREE_NEAR][q]
+	var far=[150.0,220.0,320.0][q]
+	var sh=[0.0,30.0,42.0][q]
+	var rock_vr=[65.0,90.0,115.0][q]
+	for obj in _ext_near:obj.visibility_range_end=near
+	for obj in _ext_far:
+		obj.visibility_range_begin=near
+		obj.visibility_range_end=far
+	for obj in _ext_shadows:
+		obj.visible=q>0
+		obj.visibility_range_end=sh
+	for obj in _coast_objs:
+		obj.visibility_range_end=rock_vr
+		obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if q==0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if coaster_root:
+		var c_vr=[195.0,260.0,0.0][q]
+		for ch in _coaster_meshes:
+			ch.visibility_range_end=c_vr
 
 func tree(k,x,z,h=7.2,_col="3d8a37",_trunk="6b482d",style=0):
 	# Replace non-Nature-Park trees with green baked GLB species only (0=jungle, 1=banyan).
@@ -617,7 +671,7 @@ func lit_bollard(k,x,z,col="ffe7a8"):
 
 func rock(k,x,z,s=2.0,col="7f7e78"):
 	if x< -12. and z< -34.:
-		park.coast_rock(k,x,z,s)
+		park.coast_rock(_coast_cover(k.node,x,z),x,z,s)
 		return
 	_solid_circle(k,x,z,s*0.66,s*0.66)
 	_solid_circle(k,x+s*0.48,z-s*0.32,s*0.44,s*0.45)
@@ -835,8 +889,11 @@ func build_amusement_park(k,rng):
 	coaster_root.scale=Vector3.ONE*COASTER_SCALE
 	add_child(coaster_root)
 	# Disable shadow casting only on thin cross-ties (~85k tris) to halve coaster shadow cost.
-	for ch in coaster_root.find_children("1A_track_LightBlue*", "MeshInstance3D", true, false):
-		ch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_coaster_meshes.clear()
+	for ch in coaster_root.find_children("*","MeshInstance3D",true,false):
+		if ch.name.begins_with("1A_track_LightBlue"):
+			ch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_coaster_meshes.append(ch)
 	coaster_anim=coaster_root.find_child("AnimationPlayer",true,false) as AnimationPlayer
 	if coaster_anim and coaster_anim.get_animation_list().size()>0:
 		var anim_name=coaster_anim.get_animation_list()[0]
@@ -1153,7 +1210,7 @@ func shop_building(k,rect:Rect2,wall:String,awning:String,title:String,face_dir:
 
 func build_shops(k,rng):
 	shop_building(k,Rect2(-96,128,28,22),"ebe1ce","3b7d5e","COFFEE SHOP",0.0)
-	shop_building(k,Rect2(-56,128,32,22),"f0d2b8","c44f3d","RESTAURANT",0.0)
+	cafe.build(self,k,L)
 	shop_building(k,Rect2(24,128,28,22),"fce6ef","f27ea6","ICE CREAM",0.0)
 	shop_building(k,Rect2(64,128,32,22),"f7e3c6","e6403e","FAST FOOD",0.0)
 	shop_building(k,Rect2(-96,178,26,22),"f2e4cc","d48642","BAKERY",0.0)
@@ -1168,7 +1225,7 @@ func build_shops(k,rng):
 	tree(k,13.0,226,7.0,"4ca344","6b4a2e",0)
 	bench(k,-10.35,214,-PI/2)
 	bench(k,10.35,214,PI/2)
-	for pt in [Vector2(-82,158),Vector2(-40,158),Vector2(38,158),Vector2(80,158)]:
+	for pt in [Vector2(-82,158),Vector2(38,158),Vector2(80,158)]:
 		umbrella(k,pt.x,pt.y,"d95b43" if pt.x<0 else "42b8a4")
 		_solid_circle(k,pt.x,pt.y,0.825,0.80)
 		k.put(pt.x,0.75,pt.y,1.65,0.10,1.65,"f2eee6","round")
@@ -1184,7 +1241,7 @@ func build_shops(k,rng):
 		litter_bin(k,16.4,pz2+4.0)
 	# Second row of storefront planters along the upper lane.
 	for pt2 in [Vector2(-74,150),Vector2(-30,150),Vector2(48,150),Vector2(86,150)]:
-		planter_pot(k,pt2.x,pt2.y,"c96e4b")
+		if pt2.x!=-30:planter_pot(k,pt2.x,pt2.y,"c96e4b")
 		bench(k,pt2.x+9.0,pt2.y,PI)
 	string_lights(k,Vector3(-18,0,186),Vector3(18,0,186),4.6)
 	string_lights(k,Vector3(-18,0,224),Vector3(18,0,224),4.6)
@@ -1390,15 +1447,16 @@ func _process(dt):
 	carousel_boost=maxf(0.0,carousel_boost-dt)
 	coaster_boost=maxf(0.0,coaster_boost-dt)
 	club_boost=maxf(0.0,club_boost-dt)
+	var wm=game.world_manager if game else null
 	var on_ferris=game and game.has_method("riding") and game.riding() and game.ride.kind=="ferris"
 	var ferris_speed=0.11 if on_ferris else (0.18+(1.2 if ferris_boost>0.0 else 0.0))
 	var carousel_speed=0.65+(2.4 if carousel_boost>0.0 else 0.0)
-	if is_instance_valid(ferris_wheel):
+	if is_instance_valid(ferris_wheel) and (on_ferris or not wm or not wm.is_anim_sleeping(ferris_wheel)):
 		ferris_wheel.rotation.z+=dt*ferris_speed
 		for cab in ferris_cabins:cab.rotation.z=-ferris_wheel.rotation.z
-	if is_instance_valid(carousel_rot):carousel_rot.rotation.y+=dt*carousel_speed
-	if is_instance_valid(swing_rot):swing_rot.rotation.y+=dt*1.05
-	if is_instance_valid(boat_node):
+	if is_instance_valid(carousel_rot) and (not wm or not wm.is_anim_sleeping(carousel_rot)):carousel_rot.rotation.y+=dt*carousel_speed
+	if is_instance_valid(swing_rot) and (not wm or not wm.is_anim_sleeping(swing_rot)):swing_rot.rotation.y+=dt*1.05
+	if is_instance_valid(boat_node) and (not wm or not wm.is_anim_sleeping(boat_node)):
 		boat_node.position.y=L.BOAT_POS.y+sin(anim_time*1.3)*0.18
 		boat_node.rotation.z=sin(anim_time*0.9)*0.035
 		boat_node.rotation.x=cos(anim_time*0.7)*0.025
@@ -1407,5 +1465,6 @@ func _process(dt):
 	if game and game.pos.distance_squared_to(L.Nova.ORIGIN)<65.*65.:
 		for i in dance_rings.size():
 			dance_rings[i].emission_energy_multiplier=1.+(.15+.21*club_boost)*(1.+sin(anim_time*3.4+i*1.8))
-	for i in fountain_jets.size():
-		fountain_jets[i].scale.y=0.92+0.10*sin(anim_time*6.0+i)
+	if game and game.pos.distance_squared_to(Vector3.ZERO)<75.*75.:
+		for i in fountain_jets.size():
+			fountain_jets[i].scale.y=0.92+0.10*sin(anim_time*6.0+i)

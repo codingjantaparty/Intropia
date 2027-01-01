@@ -27,3 +27,11 @@ to pbrMetallicRoughness, setting alpha cutout modes, rescaling to 1.68 m height,
 optional albedo tinting, and live procedural Mixamo rig retargeting.
 
 No affiliation with or endorsement by the original artists is implied.
+
+Zoya (Casual Denim and Blac)
+by Grauwolf (https://sketchfab.com/Grauwolf)
+https://sketchfab.com/3d-models/casual-denim-and-blac-97c313c8e43545b4b66a8c2d7ed5e310
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Intropia changes include mesh simplification, neutral stance, contact repairs,
+independent colour regions, a new Mixamo-named skeleton and skin weights.

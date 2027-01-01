@@ -3,6 +3,7 @@ extends RefCounted
 # Coordinates: X = West(-300) .. East(+300), Z = North(-300) .. South(+300).
 # Ocean surrounds the entire island on all four sides beyond the natural shoreline.
 
+const Cafe=preload("res://island/cafe/cafe.gd")
 const Nova=preload("res://island/club_nova/blockout.gd")
 const HALF=300.0
 const LIMIT=286.0
@@ -359,7 +360,7 @@ static func ensure_collision():
 	_solids.append(Rect2(-264,234,20,16))      # Drink cabana
 	# Shopping & Cafes District (South-Central) — 10 colorful buildings!
 	_solids.append(Rect2(-96,128,28,22))       # Coffee Shop
-	_solids.append(Rect2(-56,128,32,22))       # Restaurant
+	# Garden Cafe registers individual walls, glazing and furniture in Cafe.build().
 	_solids.append(Rect2(24,128,28,22))        # Ice Cream Shop
 	_solids.append(Rect2(64,128,32,22))        # Fast-Food
 	_solids.append(Rect2(-96,178,26,22))       # Bakery

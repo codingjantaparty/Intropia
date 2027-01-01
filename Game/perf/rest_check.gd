@@ -125,7 +125,7 @@ func run():
 			if found:break
 		assert(found,"No reachable "+label)
 	print("PASS C sits and stands on each furniture type and both club levels")
-	for character in 2:
+	for character in Hero.MODELS.size():
 		var h=Hero.new(character)
 		root.add_child(h)
 		var a={"kind":"emote","index":5,"start":0,"lie":1250,"end":0,"pos":Vector3.ZERO,"yaw":0.0}
@@ -144,7 +144,7 @@ func run():
 				assert(b.is_finite() and p.y>-.01,"%s below ground at %d"%[key,ms])
 		assert(h.pelvis.rotation.z< -1.4)
 		h.free()
-	print("PASS both skinned rigs across all ground transition frames")
+	print("PASS all skinned rigs across all ground transition frames")
 	game.queue_free()
 	await process_frame
 	quit()

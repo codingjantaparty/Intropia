@@ -1,13 +1,16 @@
 extends Node3D
-# Max (Cool Man by ardhanaputra) and Emily (Biker Female by RustyGREINDER), CC BY 4.0.
-# Both drive the exact same proxy joint hierarchy so movement, combat, seating,
+# A Man in suit (by anuragk1229) and Emily (Biker Female by RustyGREINDER), CC BY 4.0.
+# Zoya (Casual Denim and Blac by Grauwolf) is rigged in Pipeline/zoya.py.
+# All drive the same proxy joint hierarchy so movement, combat, seating,
 # gestures, and multiplayer replication share one unchanged backend contract.
-const NAMES=["Male","Female"]
-const Styles=preload("res://characters/male/hairstyles/styles.gd")
+const NAMES=["Male","Female","Zoya"]
+const ZOYA=2
+const Styles=preload("res://assets/Characters/male/hairstyles/styles.gd")
 var hair:MeshInstance3D
 const MODELS=[
-	preload("res://characters/male/max.glb"),
-	preload("res://characters/female/emily.glb"),
+	preload("res://assets/Characters/male/a_man_in_suit.glb"),
+	preload("res://assets/Characters/female/emily.glb"),
+	preload("res://assets/Characters/female/ZoyaPlayable.glb"),
 ]
 
 var character=0
@@ -75,7 +78,7 @@ func _init(char_id=0):
 		hips.append(hip)
 		knees.append(knee)
 		ankles.append(ankle)
-		var sx=0.178 if character==1 else 0.194
+		var sx=[.194,.178,.158][character]
 		var shoulder=joint(torso,Vector3(s*sx,0.414,0))
 		var elbow=joint(shoulder,Vector3(s*0.019,-0.296,0))
 		shoulders.append(shoulder)
@@ -134,7 +137,7 @@ func mount_visual():
 			for s in mesh.mesh.get_surface_count():
 				var mat=mesh.mesh.surface_get_material(s)
 				if mat is StandardMaterial3D:
-					if character==0 and mat.resource_name.begins_with("Wolf3D_Hair"):
+					if character==0 and (mat.resource_name.begins_with("Wolf3D_Hair") or mat.resource_name=="haircut"):
 						mesh.hide()
 						continue
 					base_materials.append([mesh,s,mat,mat.albedo_color])
@@ -211,29 +214,65 @@ func measure_rig():
 		leg_lengths.append(segments)
 		var elbow=landmark(prefix+"ForeArm")
 		arm_lengths.append(Vector2(landmark(prefix+"Arm").distance_to(elbow),elbow.distance_to(landmark(prefix+"Hand"))))
+		if character==ZOYA:
+			shoulders[i].position.y=.353
+			elbows[i].position=Vector3.DOWN*arm_lengths[i].x
 		# align_quat straightens the skinned limbs onto the proxy's -Y axis.
 		knees[i].position=Vector3.DOWN*segments.x
 		ankles[i].position=Vector3.DOWN*segments.y
 	# These rigs have finger bones instead of MCV's forearm blend shapes.
+	var suit_male=character==0
 	for id in skel.get_bone_count():
 		var name_key=skel.get_bone_name(id).trim_prefix("mixamorig_").trim_prefix("mixamorig:").get_slice("_",0)
 		if not ("Hand" in name_key and name_key.right(1) in ["1","2","3"]):continue
 		var left=name_key.begins_with("Left")
+		var seg=int(name_key.right(1))
 		var align=align_quat["LeftHand" if left else "RightHand"]
 		var world=align*skel_to_hero_basis*skel.get_bone_global_rest(id).basis.orthonormalized()
+		var base_rot=skel.get_bone_rest(id).basis.get_rotation_quaternion()
 		var axis=Vector3.BACK if left else Vector3.FORWARD
-		var flex=[1.0,1.22,0.86][int(name_key.right(1))-1]
+		var flex=[1.0,1.22,0.86][seg-1]
+		var idle_curl=0.0
 		if "Thumb" in name_key:
 			axis=Vector3.LEFT
 			flex=0.29
-		elif character==0:flex*=0.82
-		curl_joints.append([id,skel.get_bone_rest(id).basis.get_rotation_quaternion(),world.inverse()*axis,flex])
+			if suit_male:
+				# Tuck the splayed T-pose thumb neatly alongside the index finger.
+				var out_axis=Vector3.FORWARD if left else Vector3.BACK
+				if seg==1:
+					base_rot=base_rot*Quaternion((world.inverse()*out_axis).normalized(),0.44)
+					base_rot=base_rot*Quaternion((world.inverse()*Vector3.RIGHT).normalized(),-0.16)
+				elif seg==2:
+					base_rot=base_rot*Quaternion((world.inverse()*axis).normalized(),0.22)
+		elif suit_male:
+			flex*=0.82
+			# Close the wide T-pose finger fan gaps at the knuckles (segment 1)
+			# so fingers rest naturally side by side on both hands.
+			if seg==1:
+				var spread=0.0
+				if "Index" in name_key:spread=-0.085
+				elif "Middle" in name_key:spread=0.025
+				elif "Ring" in name_key:spread=0.145
+				elif "Pinky" in name_key:spread=0.315
+				if spread!=0.0:
+					base_rot=base_rot*Quaternion((world.inverse()*Vector3.RIGHT).normalized(),spread)
+			# Gentle progressive relaxed idle curl (index least, pinky most).
+			var digit_k=0.22
+			if "Index" in name_key:digit_k=0.18
+			elif "Middle" in name_key:digit_k=0.24
+			elif "Ring" in name_key:digit_k=0.31
+			elif "Pinky" in name_key:digit_k=0.38
+			idle_curl=digit_k*[0.62,0.95,0.72][seg-1]
+		curl_joints.append([id,base_rot,world.inverse()*axis,flex,idle_curl])
+	if suit_male:
+		hand_curl=-1.0
 
 func set_running_grip(curl):
 	if is_equal_approx(hand_curl,curl):return
 	hand_curl=curl
 	for joint_data in curl_joints:
-		var rotation=joint_data[1]*Quaternion(joint_data[2].normalized(),joint_data[3]*curl)
+		var angle:float=lerpf(joint_data[4],joint_data[3],curl)
+		var rotation=joint_data[1]*Quaternion(joint_data[2].normalized(),angle)
 		skel.set_bone_pose_rotation(joint_data[0],rotation)
 
 func grip(active,holding_bat=false):
@@ -248,8 +287,9 @@ func grip(active,holding_bat=false):
 # Shoe dimensions relative to the ankle in metres (sole height, heel, toe).
 # The two boots on the female model have slightly different pivots.
 const SOLES=[
-	[Vector3(.1535,.083,.197),Vector3(.1535,.083,.197)],
+	[Vector3(.0833,.056,.185),Vector3(.0833,.056,.185)],
 	[Vector3(.0843,.035,.193),Vector3(.0915,.035,.193)],
+	[Vector3(.084,.066,.153),Vector3(.084,.057,.153)],
 ]
 
 func fitted_foot(m,i):
@@ -262,6 +302,11 @@ func fitted_foot(m,i):
 	var sn=sin(shoe.z)
 	shoe.x-=dh*sn+edge*(1.0-c)
 	shoe.y+=dh*c+edge*sn
+	if character==ZOYA:
+		# Her shorter sneakers need more swing clearance. Keep planted
+		# contacts and the jump curve exactly as the shared solver set them.
+		var floor_y=sole.x*c+(sole.y if shoe.z>0 else -sole.z)*sn
+		shoe.y+=.028*smoothstep(.005,.066,shoe.y-floor_y)*(1.-m.run_blend())*(1.-m.jump_blend)
 	return shoe
 
 func place_leg(i,shoe,lateral,forward):
@@ -307,7 +352,7 @@ func pose(m,dt,empty_handed=true):
 	var shift=Vector3(sway,0,0.036*load)
 	# The skinned pelvis is already at root_rest. Apply just its displacement.
 	pelvis.position=shift+(pelvis.basis*(root_rest-center))-(root_rest-center)
-	var track=lerpf([.135,.095][character],lerpf(.082,.057,run),weight)
+	var track=lerpf([.135,.095,.099][character],lerpf(.082,.057,run),weight)
 	for i in 2:
 		var side=2*i-1
 		var hip=center+shift+pelvis.basis*(hip_rest[i]-center)
@@ -369,6 +414,13 @@ func pose_arm(i,m,side,weight,run,swing,empty_handed,half_curl):
 	var forearm_yaw=run*lerpf(0.14,lerpf(-0.02,0.17,forward),free)
 	var run_inward=lerpf(0.165,lerpf(-0.015,0.12,forward),free)
 	var inward=lerpf(0.055,run_inward,run)
+	if character==0:
+		# Offset the suit jacket's thicker sleeve & slightly rearward shoulder rest
+		# so the relaxed idle elbow visibly bends forward like Emily's natural stance.
+		var calm=(1.0-run)*free
+		arm+=0.055*calm
+		elbow+=0.21*calm
+		spread+=0.015*calm
 	shoulders[i].rotation=Vector3(arm,side*shoulder_yaw,side*spread)
 	elbows[i].rotation=Vector3(elbow,side*forearm_yaw,-side*inward)
 

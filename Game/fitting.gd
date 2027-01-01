@@ -17,7 +17,7 @@ var old_energy=1.0
 func face_view(enable):
 	portrait=enable
 	angle=0
-	focus=1.665 if enable else 0.92
+	focus=[1.665,1.531,1.53][get_parent().character] if enable else 0.92
 	camera.size=0.416 if enable else (2.91 if mode==3 else 2.16)
 	for i in 3:
 		models[i].visible=not enable or i==1

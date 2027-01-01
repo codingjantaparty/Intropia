@@ -23,7 +23,7 @@ func run():
 	for seat in game.hangouts.seats:
 		if seat==null:continue # Reserved slots for buildable plots.
 		var p=Vector2(seat.pos.x,seat.pos.z)
-		if (p.x< -15. and p.y< -40.) or L.Nova.SITE.has_point(p):
+		if (p.x< -15. and p.y< -40.) or L.Nova.SITE.has_point(p) or seat.get("cafe",false):
 			var gap=absf(seat.pos.y-game.combat.floor_y(seat.pos))
 			assert(gap<.05,"Ungrounded seat at "+str(p)+" gap="+str(gap))
 		else:

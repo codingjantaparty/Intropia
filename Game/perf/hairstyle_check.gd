@@ -32,7 +32,8 @@ func run():
 		lobby.hair_buttons[i+1].button.pressed.emit()
 	assert(lobby.hair_buttons[5].button.text=="Bald" and not lobby.actor.hair.visible)
 	for part in lobby.actor.visual.find_children("*","MeshInstance3D",true,false):
-		if part.mesh.surface_get_material(0).resource_name.begins_with("Wolf3D_Hair"):
+		var mname=part.mesh.surface_get_material(0).resource_name
+		if mname.begins_with("Wolf3D_Hair") or mname=="haircut":
 			assert(not part.visible)
 	lobby.select_player(1)
 	assert(lobby.input_name.text=="Female")
@@ -41,6 +42,20 @@ func run():
 	assert(not lobby.actor.hair and lobby.choice.y==0)
 	lobby.cycle(1,-1)
 	assert(lobby.hair_buttons[2].button.text=="Auburn" and lobby.hair_buttons[2].button.button_pressed)
+	lobby.cycle_model()
+	assert(lobby.model_picker.visible and lobby.model_name.text=="Zoya" and lobby.character==2)
+	assert(lobby.actor.skel.get_bone_count()==52 and lobby.actor.curl_joints.size()==30)
+	assert(lobby.choice.y==0 and lobby.hair_label.text=="HAIR COLOUR")
+	var last=lobby.hair_buttons[2].image.texture
+	assert(last.region.size==Vector2(216,156) and last.region.end.x==last.atlas.get_width())
+	lobby.cycle(1,1)
+	lobby.select_gender(0)
+	assert(not lobby.model_picker.visible)
+	lobby.select_gender(1)
+	assert(lobby.character==2 and lobby.choice.y==1)
+	lobby.cycle_model()
+	assert(lobby.character==1 and lobby.choice.y==2 and lobby.model_name.text=="Classic")
+	print("PASS Zoya rig, preview cells and independent female model choices")
 	lobby.select_player(0)
 	assert(lobby.input_name.text=="Custom")
 	assert(lobby.choice.y==5 and not lobby.actor.hair.visible)

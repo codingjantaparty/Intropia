@@ -160,11 +160,15 @@ static func _table_elbow_pose(h,i:int,posture:int,chin:Vector3,breath:float,fit:
 	var ex=s*((0.155 if male else 0.130) if posture==2 else (0.195 if male else 0.168))
 	var elbow_t=Vector3(ex,fit.elbow_y,fit.elbow_z)
 	if posture==1:
-		# Forearms folded flat across the tabletop ahead of the planted elbows.
+		# Forearms folded across the tabletop ahead of the planted elbows.
+		# Lift wrist and counter-pitch fingers upward to cancel the Mixamo hand rest curl
+		# so knuckles and fingertips rest flush on top of ANY table height without clipping.
 		var hx=-s*(0.085 if male else 0.070)
-		var hy=fit.top_y+(0.022 if i==0 else 0.042)+breath*0.003
+		var hy=fit.top_y+((0.024 if i==0 else 0.040) if male else (0.024 if i==0 else 0.040))+breath*0.003
 		var hz=fit.elbow_z-(0.115 if male else 0.098)-(0.022 if i==1 else 0.0)
-		return [elbow_t,Vector3(hx,hy,hz),palm_basis(i,Vector3(-s*0.84,-0.10,-0.53),Vector3.DOWN)]
+		var fy=0.22 if male else 0.14
+		var fdir=Vector3(-s*0.84,fy,-0.53).normalized()
+		return [elbow_t,Vector3(hx,hy,hz),palm_basis(i,fdir,Vector3.DOWN)]
 	# Chin Rest: forearms angle up & inward from planted elbows; wrists sit apart under
 	# the jawline so fingertips clasp neatly at the center without protruding past cheeks.
 	var hand_t=chin+Vector3(s*(0.086 if male else 0.072),-0.048 if i==0 else -0.034,0.006 if i==0 else -0.014)+Vector3(0,breath*0.003,0)
@@ -206,10 +210,12 @@ static func _table_arm_pose(h,i:int,posture:int,center:Vector3,chin:Vector3,heig
 		return _crossed_arm_pose(h,i,center,height,breath)
 	if posture==1:
 		# Folded arms resting flat and crossed directly on the tabletop (z <= -0.57, y = 0.785).
+		var male=h.character==0
 		var tx=-s*0.105
-		var ty=TABLE_TOP_Y+(0.015 if i==0 else 0.034)+breath*0.003
+		var ty=TABLE_TOP_Y+((0.024 if i==0 else 0.040) if male else (0.024 if i==0 else 0.040))+breath*0.003
 		var tz=-0.705 if i==0 else -0.748
-		return [Vector3(tx,ty,tz),Vector3(s*0.95,-0.78,-0.34),palm_basis(i,Vector3(-s*0.88,-0.16,-0.42),Vector3.DOWN)]
+		var fdir=Vector3(-s*0.88,0.22 if male else 0.14,-0.42).normalized()
+		return [Vector3(tx,ty,tz),Vector3(s*0.95,-0.78,-0.34),palm_basis(i,fdir,Vector3.DOWN)]
 	if posture==2:
 		# Elbows dropped toward the tabletop, forearms angled up, palms cupped tightly under chin.
 		var target=chin+Vector3(s*0.020,-0.025,0.045 if i==0 else 0.035)
@@ -407,6 +413,7 @@ static func floor_pose(h,u,t,lie):
 	for i in 2:
 		var s=2*i-1
 		var target=Vector3(s*.255,.059 if male else .049,.413 if male else .456)
+		if h.character==h.ZOYA:target=Vector3(s*.233,.055,.356)
 		var pole=Vector3(s*.55,.16,1.)
 		var fingers=Vector3(s*.88,0,.46)
 		var palm=Vector3.DOWN

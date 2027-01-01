@@ -11,7 +11,7 @@ func _initialize():
 	run.call_deferred()
 
 func run():
-	for character in 2:
+	for character in Hero.MODELS.size():
 		player=Hero.new(character)
 		root.add_child(player)
 		await process_frame
@@ -28,7 +28,7 @@ func run():
 		player.pose(m,0,false)
 		assert(player.hand_curl==0.0)
 		player.free()
-	print("Gait checks passed for both rigs at 30/60/120 Hz. Maximum slide %.3f mm, ground error %.3f mm."%[max_slide*1000,max_gap*1000])
+	print("Gait checks passed for all rigs at 30/60/120 Hz. Maximum slide %.3f mm, ground error %.3f mm."%[max_slide*1000,max_gap*1000])
 	quit()
 
 func check_stride(rate,pace):

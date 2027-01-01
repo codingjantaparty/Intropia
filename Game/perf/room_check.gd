@@ -27,10 +27,10 @@ func service():
 	r.closed.connect(func(reason):reasons.append(reason))
 	return r
 
-func client():
+func client(character=0):
 	var r=service()
 	clients.append(r)
-	var err=r.join("127.0.0.1",port,{"nick":"Amar","look":Vector3i(2,5,4)})
+	var err=r.join("127.0.0.1",port,{"nick":"Amar","character":character,"look":Vector3i(2,5 if character==0 else 2,4)})
 	assert(err==OK)
 	return r
 
@@ -63,11 +63,13 @@ func run():
 	check(not State.valid_look(Vector3i(4,0,1)) and not State.valid_look(Vector3i(1,-1,2)),"invalid avatar indices rejected")
 	check(not State.valid_look(Vector3i(0,6,0)) and not State.valid_look(Vector3i(0,3,0),1),"character-specific hair limits")
 	var a=client()
-	var b=client()
+	var b=client(2)
 	if not check(await until(func():return a.members.size()==3 and b.members.size()==3),"3 peers in lobby"):
 		get_tree().quit(1)
 		return
 	check(a.members[a.me].nick!=b.members[b.me].nick and b.members[a.me].look==Vector3i(2,5,4),"duplicate names and bald Max on another client")
+	check(a.members[b.me].character==2 and a.members[b.me].look==Vector3i(2,2,4),"Zoya and her appearance replicated")
+	check(not State.valid_look(Vector3i(0,3,0),2) and not State.valid_look(Vector3i.ZERO,3),"invalid hair colour and unknown model rejected")
 	server.launch()
 	check(await until(func():return a.running and b.running),"host starts all clients")
 	var f=State.initial(a.members[a.me])
@@ -79,6 +81,11 @@ func run():
 	a.submit.rpc_id(1,f)
 	check(await until(func():return b.samples[a.me][1]==1 and b.samples[a.me][3]>.7),"walk and jump delivered to another client")
 	await get_tree().create_timer(.05).timeout
+	# Put a shared car next to the test player, then claim it as in gameplay.
+	server.vehicles[0].x=f[12]
+	server.vehicles[0].z=f[13]
+	a.request_car_claim(0)
+	check(await until(func():return b.vehicle_driver(0)==a.me),"vehicle claimed on all peers")
 	f[1]=2
 	f[2]=f[12]
 	f[3]=0

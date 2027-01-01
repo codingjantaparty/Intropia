@@ -10,6 +10,34 @@ Intropia is a playable third-person game set in central Dublin, Ireland. The cur
 
 Run `godot --headless --path Game --script res://perf/loading_check.gd` to exercise lobby entry, solo mode, repeated Play clicks, an interrupted room launch and a local retry.
 
+## Zoya
+
+Select **Female** and use the **Female Model** arrows to switch between Classic and Zoya. The avatar IDs are 0 for Male, 1 for Classic and 2 for Zoya. Zoya uses the same motion system as the existing characters. The hair, clothing and skin materials share one atlas. The sneakers retain their original colour.
+
+The raw `Game/assets/Characters/female/Zoya.glb` stays local and is excluded from export. `Pipeline/zoya.py` is specific to that walking scan. It separates the arm and leg contact areas, restores a neutral pose and generates the skinned `ZoyaPlayable.glb`. The hair and some fingers are joined in the source, so they move together in places. See `Play/Characters-credits.txt` for attribution.
+
+To rebuild from the project root, use Python with NumPy 2, SciPy and Pillow, and Node with `meshoptimizer@0.23.0` available to `require`. Run `python Pipeline/zoya.py`, then `godot --headless --path Game --import`, `godot --path Game --script ../Pipeline/appearance_previews.gd` and a final import. Run the gait, rest, hairstyle, loading and room checks in `Game/perf` before exporting.
+
+LAN uses the avatar ID directly. The v7 WebSocket client sends the female ID plus `model=2` for Zoya. Updated servers return ID 2 to the room. Earlier servers use Classic for that profile. Deploy the server and dashboard changes together when updating the hosted service.
+
+## Garden Café
+
+The former Restaurant at (-40, 0, 139) is now a walk-in café. Its local +Z axis faces Spawn Plaza. The 24 by 18 m building sits on a 40 by 32 m plot. Follow the stone path from the southwest side of the plaza ring or open `Play/Visit Cafe.cmd` for a solo start facing the entrance with separate local data. The normal starting point is unchanged. See `Play/Cafe/Review.html` for in-game views.
+
+`Game/island/cafe/GardenCafe.glb` contains the architecture, furniture, signage and terrace. `layout.json` stores local obstacles, seats, planting beds and light positions. `cafe.gd` places the model, connects the entrance to the pavement, and adds the island's optimized Jungle and Palm trees, grass pack and forest rocks. Keep the walking surfaces in `floor_y` aligned with the paving, entrance steps and side ramp when editing the mesh. The vehicle footprint lives in `Game/sandbox/island_physics.gd`.
+
+C uses 36 indoor and 24 outdoor seats. All 48 chairs share one mesh and move individually. The service counter is decorative. Use matching game builds in a shared room because seat indices follow world construction order.
+
+To regenerate the GLB and layout together, run `python Pipeline/cafe.py` with NumPy, Pillow and the Windows fonts Brush Script MT, Segoe Script and Georgia (regular and italic). Keep manual mesh edits separate. These dependencies are only used when generating the model. After generation, run the following from the project root with Godot 4.5.1 and the Windows export template installed.
+
+```powershell
+godot --headless --path Game --import
+godot --headless --path Game --script res://perf/cafe_check.gd
+godot --headless --path Game --script res://perf/cafe_check.gd -- solo cafe
+godot --headless --path Game --script res://perf/rest_check.gd
+godot --headless --path Game --export-release Windows ../Play/Intropia.exe
+```
+
 ## Club Nova base mesh
 
 The normal Windows launcher, solo and multiplayer all use Club Nova in the Nightclub district east of Spawn Plaza. `Play/Preview Club Nova.cmd` opens the same installed game in solo mode facing the entrance. It uses separate LocalData and the `-- solo club-base` spawn shortcut. The renders and plans are in `Play/ClubNova/Review.html`.
@@ -111,7 +139,7 @@ The owner's latest explicit request takes priority over this snapshot. Check the
 ## Multiplayer handoff
 
 - [Play instructions](Play/Multiplayer.txt) and [lobby preview](Play/Lobby.png). Launch the same build on each PC. The host creates a room and shares a reachable address and UDP port (27960 by default). Friends paste the endpoint into Join a room. The host clicks Start game. The roster includes up to 20 players with late joining. Hold Tab to see the list and use Esc then Q to leave. Closing the host ends the room.
-- The launch scene is `Game/net/start.tscn`. Its script keeps the service at a stable RPC path and creates the existing city on demand. `lobby.gd` and `skyline.gd` handle the menus. `avatar.gd` applies outfits, hair and skin tones to the preview, local rig, seated player and remote rigs. Male uses five black styles and Bald from `characters/male/hairstyles/styles.gd`. Female has three hair and hat color choices. Regenerate the 2D portraits with Godot using `--path Game --script ../Pipeline/appearance_previews.gd` after changing the models or appearance options. Run `--headless --path Game --script res://perf/hairstyle_check.gd` to verify switching and attachment. Keep appearance changes per instance.
+- The launch scene is `Game/net/start.tscn`. Its script keeps the service at a stable RPC path and creates the existing city on demand. `lobby.gd` and `skyline.gd` handle the menus. `avatar.gd` applies outfits, hair and skin tones to the preview, local rig, seated player and remote rigs. Male uses five black styles and Bald from `assets/Characters/male/hairstyles/styles.gd`. Female has three hair and hat color choices. Regenerate the 2D portraits with Godot using `--path Game --script ../Pipeline/appearance_previews.gd` after changing the models or appearance options. Run `--headless --path Game --script res://perf/hairstyle_check.gd` to verify switching and attachment. Keep appearance changes per instance.
 - `Game/net/room.gd` uses Godot ENet. The host assigns slots, resolves duplicate names, validates admission and handles departures. Reliable messages carry membership, launch, reset and disconnect events. Unreliable updates carry player and car transforms, gait, jump timing and steering. Each client's simulation owns its movement. `player_state.gd` validates sequence, generation, finite numbers, bounds, speeds, displacement budgets and driving transitions. This is a lightweight trust model for friends.
 - `Game/net/replicas.gd` interpolates remote characters, tags, wheels and parked cars outside the NPC and damage pools. Each player gets a personal Kamraz. Player-to-player collisions, PvP and shared combat, AI and damage are outside this milestone. Pedestrians, police and clocks are local. Ambient road traffic and the full vehicle selection are preserved in solo. No host migration, public listing or relay is provided.
 - `Game/perf/room_check.tscn` runs loopback admission and replication checks with 20 participants. `room_view.tscn` exercises avatar changes, in-game replicas, leaving and solo fallback. Launch two separate instances of `duo_check.tscn` with `-- host-test` and `-- guest-test` to check walking, jumping and driving via the actual game inputs. Run network tests at real time and allow their local UDP ports (31971 through 31979, 31985 and 31989) to be free.

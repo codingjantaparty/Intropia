@@ -83,8 +83,10 @@ func tick(dt):
 	var range_sq=district_range_squared()
 	for d in damage.values():
 		if d.active_damage or d.tier>0 or d.v.position.distance_squared_to(g.pos)<=range_sq:d.tick(dt)
+	var wm=g.world_manager if g else null
 	for p in pedestrians.values():
-		if p.actor.visible and (p.state!="WALK" or p.actor.position.distance_squared_to(g.pos)<=range_sq):p.tick(dt)
+		if p.actor.visible and (p.state!="WALK" or p.actor.position.distance_squared_to(g.pos)<=range_sq):
+			if not wm or wm.should_tick_ai(p.actor):p.tick(dt)
 		elif p.ai.navigator and p.ai.navigator.walking:p.ai.suspend()
 	contact_speed=0
 	if g.driving:dodge(g.car,g.speed)
@@ -159,6 +161,7 @@ var hijack=preload("res://sandbox/vehicle_hijack_controller.gd").new()
 
 func add_ped(n):
 	pedestrians[n]=preload("res://sandbox/pedestrian_brain.gd").new(self,n)
+	if g and g.world_manager:g.world_manager.register_actor(n)
 
 func chaos(data):
 	if data.get("type")=="VEHICLE_IMPACT":

@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dncemfma2xon1"
-path="res://.godot/imported/ground.png-39d105b509c75f40e4a7c136c1bdf29c.ctex"
+path.s3tc="res://.godot/imported/ground.png-39d105b509c75f40e4a7c136c1bdf29c.s3tc.ctex"
+path.etc2="res://.godot/imported/ground.png-39d105b509c75f40e4a7c136c1bdf29c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://island/ground.png"
-dest_files=["res://.godot/imported/ground.png-39d105b509c75f40e4a7c136c1bdf29c.ctex"]
+dest_files=["res://.godot/imported/ground.png-39d105b509c75f40e4a7c136c1bdf29c.s3tc.ctex", "res://.godot/imported/ground.png-39d105b509c75f40e4a7c136c1bdf29c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

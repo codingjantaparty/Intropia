@@ -420,7 +420,7 @@ func draw(h,w,height):
 		var px=w*.5-214
 		var pinfo=room.members[target]
 		var dist_m=g.pos.distance_to(view.replicas[target].rig.position)
-		var char_name=preload("res://hero.gd").NAMES[clampi(int(pinfo.get("character",0)),0,1)]
+		var char_name=preload("res://hero.gd").NAMES[clampi(int(pinfo.get("character",0)),0,2)]
 		var muted=room.voice and room.voice.is_peer_muted(target)
 		var blocked=room.safety and room.safety.is_blocked(target)
 		h.panel(px,118,428,312)

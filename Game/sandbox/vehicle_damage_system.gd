@@ -85,6 +85,7 @@ func plume(color,amount,scale):
 	mat.vertex_color_use_as_albedo=true
 	emitter.mesh.material=mat
 	emitter.emitting=true
+	if g.world_manager:g.world_manager.register_particles(emitter,28.0)
 	return emitter
 
 func paint(color):

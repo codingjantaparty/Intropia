@@ -93,12 +93,13 @@ func run():
 	park=game.district.builder.park
 	assert(park.counts==[132,132,88,88])
 	var lod_counts=[0,0]
+	var near_r=[12.,24.,park.NEAR_RANGE][game.quality]
 	for node in game.district.builder.get_node("NaturePark").get_children():
 		if not node.name.begins_with("Forest_"):continue
 		var level=int(node.name.get_slice("_",4))
 		lod_counts[level]+=node.multimesh.instance_count
 		assert(node.material_override.get_shader_parameter("leaves")!=null)
-		assert(node.visibility_range_end==park.NEAR_RANGE if level==0 else node.visibility_range_begin==park.NEAR_RANGE)
+		assert(node.visibility_range_end==near_r if level==0 else node.visibility_range_begin==near_r)
 	assert(lod_counts==[440,440])
 	for tree in park.trees:
 		assert(not park.plan.in_bed(tree[0]))

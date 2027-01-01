@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://lkg02escl1bj"
 path.s3tc="res://.godot/imported/banyan_leaves.png-b7f877af1b4b48a91ef08fbcd8cb394d.s3tc.ctex"
+path.etc2="res://.godot/imported/banyan_leaves.png-b7f877af1b4b48a91ef08fbcd8cb394d.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://island/trees/banyan_leaves.png"
-dest_files=["res://.godot/imported/banyan_leaves.png-b7f877af1b4b48a91ef08fbcd8cb394d.s3tc.ctex"]
+dest_files=["res://.godot/imported/banyan_leaves.png-b7f877af1b4b48a91ef08fbcd8cb394d.s3tc.ctex", "res://.godot/imported/banyan_leaves.png-b7f877af1b4b48a91ef08fbcd8cb394d.etc2.ctex"]
 
 [params]
 

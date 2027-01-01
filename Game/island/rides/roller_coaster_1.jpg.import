@@ -4,8 +4,9 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bfui215qa0eoa"
 path.s3tc="res://.godot/imported/roller_coaster_1.jpg-265a12c925457530f16bbe841fadec92.s3tc.ctex"
+path.etc2="res://.godot/imported/roller_coaster_1.jpg-265a12c925457530f16bbe841fadec92.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
@@ -15,7 +16,7 @@ generator_parameters={
 [deps]
 
 source_file="res://island/rides/roller_coaster_1.jpg"
-dest_files=["res://.godot/imported/roller_coaster_1.jpg-265a12c925457530f16bbe841fadec92.s3tc.ctex"]
+dest_files=["res://.godot/imported/roller_coaster_1.jpg-265a12c925457530f16bbe841fadec92.s3tc.ctex", "res://.godot/imported/roller_coaster_1.jpg-265a12c925457530f16bbe841fadec92.etc2.ctex"]
 
 [params]
 

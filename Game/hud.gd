@@ -294,7 +294,11 @@ func _draw():
 		text(w/2-154,pill_y+25,"E   Exit Ride      •      V   %s"%mode_lbl,16,MINT,true)
 	elif not g.driving and not g.solo_action and not (g.social and (g.social.busy() or g.social.field.visible)):
 		var isl=Island.builder
-		if isl and isl.has_method("nearest_ride"):
+		var cs=g.cafe_staff() if g.has_method("cafe_staff") else null
+		if cs and cs.near_counter(g.pos):
+			panel(w/2-128,h-194,256,38)
+			text(w/2-104,h-169,"E   ORDER COFFEE",16,MINT,true)
+		elif isl and isl.has_method("nearest_ride"):
 			var nr=isl.nearest_ride(g.pos)
 			if nr=="coaster" or nr=="ferris":
 				var rlabel="ROLLER COASTER" if nr=="coaster" else "FERRIS WHEEL"
@@ -313,11 +317,16 @@ func _draw():
 			var cur_idx=clampi(int(g.solo_action.get("posture",0)),0,plist.size()-1)
 			var pname=plist[cur_idx]
 			var star=" (Default)" if cur_idx==g.default_posture_for(seat) else ""
-			panel(w/2-304,h-66,608,38)
-			text(w/2-282,h-41,"P / 1-%d   %s%s     •     F   Set Default     •     C   Stand"%[plist.size(),pname,star],14,MINT,true)
+			var is_cafe_seat=seat.get("cafe",false)
+			var pw=792 if is_cafe_seat else 608
+			panel(w/2-pw*0.5,h-66,pw,38)
+			var hint="P / 1-%d   %s%s     •     F   Set Default     •     C   Stand"%[plist.size(),pname,star]
+			if is_cafe_seat:hint+="     •     O   Order Coffee"
+			text(w/2-pw*0.5+22,h-41,hint,14,MINT,true)
 	text(left,116,"₹ "+str(g.cash),17,MINT)
 	text(w-134,116,str(int(Engine.get_frames_per_second()))+" FPS",14)
 	text(left,139,["LOW","MEDIUM","HIGH"][g.quality]+"    /    F2   GRAPHICS",12)
+	if g.world_manager and g.world_manager.debug_visible:draw_world_debug(g.world_manager,w)
 	radar(g)
 	if not g.driving and not riding_now and not g.solo_action and not (g.social and (g.social.busy() or g.social.menu or g.social.player_menu or g.social.field.visible)):weapons(g.combat,w,h)
 	if g.driving:
@@ -441,6 +450,18 @@ func weapons(c,w,h):
 			text(p.x-48,p.y+1,hint,14,MINT)
 		var mark=Vector2(122,h-143)+Vector2(pos.x,pos.z)*1.19
 		draw_circle(mark,5,PINK)
+
+func draw_world_debug(wm,w):
+	var lines:Array[String]=wm.debug_lines()
+	var bw=344
+	var bh=30+lines.size()*19+8
+	var x=w-bw-18
+	var y=164
+	panel(x,y,bw,bh,Color(DARK.r,DARK.g,DARK.b,0.86))
+	text(x+12,y+20,"WORLD MANAGER",12,GOLD,true)
+	text(x+bw-78,y+20,"F7  Hide",11,MINT)
+	for i in lines.size():
+		text(x+12,y+40+i*19,lines[i],12,WHITE if i%2==0 else Color("cfd7ea"))
 
 
 

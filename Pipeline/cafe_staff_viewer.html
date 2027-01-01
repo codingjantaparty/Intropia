@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Barista · Intropia</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f2e9;color:#342b25;font:16px/1.45 "Segoe UI",sans-serif}
+main{display:grid;grid-template-columns:min(360px,32%) 1fr;min-height:100dvh}
+aside{padding:clamp(23px,4vw,68px) clamp(22px,3vw,46px);background:#253831;color:#fdf3df;display:flex;flex-direction:column;gap:24px}
+small,legend{font-size:11px;letter-spacing:.17em;text-transform:uppercase;color:#e6ba86;font-weight:600}
+h1{font:normal clamp(44px,5vw,68px)/1.05 Georgia,serif;margin:12px 0 5px;letter-spacing:-.04em}
+p{color:#c1d1c6;margin:0;font-size:14px}
+fieldset{min-width:0;margin:0;padding:0;border:0}
+legend{padding:0;margin-bottom:9px}
+div{display:flex;flex-wrap:wrap;gap:6px}
+button,a{font:inherit;font-size:14px;text-decoration:none;border-radius:5px;border:1px solid #ffffff45;color:inherit;padding:8px 12px;cursor:pointer;background:none}
+button:hover,a:hover,button:focus-visible,a:focus-visible{border-color:#f0cd98}
+button[aria-pressed=true],a[download]{background:#f5e6cc;border-color:#f5e6cc;color:#24372e}
+nav{display:grid;gap:9px;margin-top:auto;text-align:center}
+section{position:relative;min-height:570px;background:radial-gradient(ellipse at 46% 45%,#fffdf9,#f3eee4 70%,#e9e1d4)}
+canvas{width:100%;height:100%;position:absolute;touch-action:none;cursor:grab;display:block}
+canvas:active{cursor:grabbing}
+output{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);width:max-content;max-width:99%;background:#f6f2e9eb;padding:4px 9px;border-radius:6px;text-align:center;color:#52483e;pointer-events:none;font-size:13px}
+@media(max-width:760px){
+main{display:flex;flex-direction:column-reverse}
+section{min-height:65dvh}
+aside{gap:18px}
+nav{display:flex;flex-wrap:wrap}
+}
+</style>
+<main>
+<aside>
+<header><small>Intropia &nbsp; / &nbsp; Garden Café</small>
+<h1>Barista</h1><p id="stats">Base mesh</p></header>
+<fieldset><legend>View</legend><div id="view">
+<button data-yaw="0">Front</button><button data-yaw="36">¾ view</button>
+<button data-yaw="-90">Side</button><button data-yaw="180">Back</button></div></fieldset>
+<fieldset><legend>Focus</legend><div id="focus">
+<button>Full figure</button><button>Face</button><button>Uniform</button><button>Hand</button>
+</div></fieldset>
+<fieldset><legend>Surface</legend><div id="surface">
+<button>Colour</button><button>Clay</button><button>Wireframe</button>
+</div></fieldset>
+<nav><a download="cafe_staff_polished.glb" id="save">Save 3D model</a>
+<a href="Turnaround.png">Four views</a><a href="Comparison.png">Before and after</a></nav>
+</aside>
+<section><canvas tabindex="0" aria-label="3D preview. Use arrow keys or drag to turn. Use plus and minus to zoom."></canvas>
+<output>Drag to rotate &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Double-click to reset</output></section>
+</main>
+<script id="asset" type="application/octet-stream">__GLB__</script>
+<script>
+"use strict";
+const el=s=>document.querySelector(s);
+const canvas=el("canvas");
+const bytes=Uint8Array.from(atob(el("#asset").textContent),x=>x.charCodeAt(0));
+el("#asset").remove();
+el("#save").href=URL.createObjectURL(new Blob([bytes],{type:"model/gltf-binary"}));
+const length=new DataView(bytes.buffer).getUint32(12,true);
+const data=JSON.parse(new TextDecoder().decode(bytes.subarray(20,20+length)));
+const buffer=i=>{
+  const v=data.bufferViews[i], p=28+length+v.byteOffset;
+  return bytes.subarray(p,p+v.byteLength);
+};
+const mesh=data.meshes[0].primitives[0];
+const attribute=i=>{
+  const a=data.accessors[i], block=buffer(a.bufferView);
+  const T={5126:Float32Array,5123:Uint16Array,5121:Uint8Array}[a.componentType];
+  return new T(bytes.buffer,block.byteOffset,block.length/T.BYTES_PER_ELEMENT);
+};
+const indices=attribute(mesh.indices), n=indices.length;
+el("#stats").textContent=(n/3).toLocaleString("en-US")+" triangles  ·  "+data.skins[0].joints.length+" bones";
+const gl=canvas.getContext("webgl2",{antialias:true,alpha:true});
+function init(){
+  if(!gl)throw Error("WebGL 2 is unavailable");
+  const program=gl.createProgram();
+  function shader(type,source){
+    let handle=gl.createShader(type);
+    gl.shaderSource(handle,source);
+    gl.compileShader(handle);
+    if(!gl.getShaderParameter(handle,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(handle));
+    gl.attachShader(program,handle);
+  }
+  shader(gl.VERTEX_SHADER,`#version 300 es
+    in vec3 pos,normal,tint;
+    in vec2 uv;
+    out vec3 normalView,rgb,bary;
+    out vec2 tex;
+    uniform vec3 center;
+    uniform vec2 scale;
+    uniform mat3 rotation;
+    void main(){
+      vec3 p=rotation*(pos-center);
+      gl_Position=vec4(p.xy*scale,-p.z*.4,1.);
+      normalView=rotation*normal;
+      tex=uv;
+      rgb=tint;
+      bary=vec3(0.);
+      bary[gl_VertexID%3]=1.;
+    }`);
+  shader(gl.FRAGMENT_SHADER,`#version 300 es
+    precision highp float;
+    in vec3 normalView,rgb,bary;
+    in vec2 tex;
+    uniform sampler2D atlas;
+    uniform int mode;
+    out vec4 pixel;
+    void main(){
+      vec3 N=normalize(normalView);
+      float key=max(dot(N,normalize(vec3(-.48,.74,.72))),0.);
+      float fill=max(dot(N,normalize(vec3(.94,.3,.38))),0.);
+      float rim=max(dot(N,normalize(vec3(.53,.63,-.65))),0.);
+      vec3 light=vec3(.38,.366,.373)+vec3(.85,.801,.74)*key+.285*fill+vec3(.9,.82,.69)*rim*rim;
+      vec3 c=mode==0 ? texture(atlas,tex).rgb : vec3(.795,.713,.628);
+      c*=pow(light*rgb,vec3(.4545));
+      if(mode==2){
+        vec3 e=smoothstep(vec3(0.),fwidth(bary)*1.15,bary);
+        c=mix(vec3(.13,.20,.175),c,min(e.x,min(e.y,e.z)));
+      }
+      pixel=vec4(c,1.);
+    }`);
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  for(const [key,name,dim] of [["POSITION","pos",3],["NORMAL","normal",3],["TEXCOORD_0","uv",2],["COLOR_0","tint",3]]){
+    const arr=attribute(mesh.attributes[key]), gpu=new Float32Array(n*dim), col=key==="COLOR_0";
+    for(let k=0;k<n;k++) for(let j=0;j<dim;j++)
+      gpu[k*dim+j]=arr[indices[k]*(col?4:dim)+j]/(col?255:1);
+    const attr=gl.getAttribLocation(program,name);
+    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER,gpu,gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(attr);
+    gl.vertexAttribPointer(attr,dim,gl.FLOAT,false,0,0);
+  }
+  gl.enable(gl.DEPTH_TEST);
+  gl.enable(gl.CULL_FACE);
+  gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+  const uniform=name=>gl.getUniformLocation(program,name);
+  let ready=false, yaw=25, pitch=0, zoom=1, focus=0, surface=0, origin;
+  const poses=[[0,.889,0,2.04],[0,1.586,0,.485],[0,1.06,0,1.02],[.368,.87,.055,.36]];
+  function redraw(){
+    for(const [group,id] of [["#view",[0,36,-90,180].indexOf(yaw)],["#focus",focus],["#surface",surface]]){
+      [...el(group).children].forEach((b,i)=>b.setAttribute("aria-pressed",String(i===id)));
+    }
+    if(!ready)return;
+    const ratio=Math.min(2,devicePixelRatio);
+    const w=Math.round(canvas.clientWidth*ratio), h=Math.round(canvas.clientHeight*ratio);
+    if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h}
+    gl.viewport(0,0,w,h);
+    gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
+    const [x,y,z,H]=poses[focus];
+    const scale=zoom*2/Math.max(H,(focus===0?1:focus===1?.32:focus===2?.91:.20)*h/w);
+    const a=yaw*Math.PI/180,b=pitch*Math.PI/180;
+    const c=Math.cos(a),s=Math.sin(a),t=Math.cos(b),u=Math.sin(b);
+    gl.uniformMatrix3fv(uniform("rotation"),false,[c,-u*s,t*s,0,t,u,-s,-u*c,t*c]);
+    gl.uniform2f(uniform("scale"),scale*h/w,scale);
+    gl.uniform3f(uniform("center"),x,y,z);
+    gl.uniform1i(uniform("mode"),surface);
+    gl.drawArrays(gl.TRIANGLES,0,n);
+  }
+  function controls(group,action){
+    [...el(group).children].forEach((b,i)=>b.onclick=()=>{action(b,i);redraw()});
+  }
+  controls("#view",b=>{yaw=Number(b.dataset.yaw);pitch=0});
+  controls("#focus",(_,i)=>{focus=i;zoom=1;pitch=0});
+  controls("#surface",(_,i)=>surface=i);
+  const bound=(v,min,max)=>Math.min(max,Math.max(min,v));
+  canvas.onpointerdown=e=>{
+    canvas.setPointerCapture(e.pointerId);
+    origin=[e.clientX,e.clientY,yaw,pitch];
+  };
+  canvas.onpointermove=e=>{
+    if(!origin)return;
+    yaw=origin[2]-(e.clientX-origin[0])*.45;
+    pitch=bound(origin[3]-(e.clientY-origin[1])*.35,-85,85);
+    redraw();
+  };
+  canvas.onlostpointercapture=()=>origin=null;
+  canvas.ondblclick=()=>{yaw=25;pitch=focus=surface=0;zoom=1;redraw()};
+  canvas.addEventListener("wheel",e=>{
+    e.preventDefault();
+    zoom=bound(zoom*Math.exp(-e.deltaY*.001),.6,5);
+    redraw();
+  },{passive:false});
+  canvas.onkeydown=e=>{
+    if(e.key==="ArrowLeft")yaw+=10;
+    else if(e.key==="ArrowRight")yaw-=10;
+    else if(e.key==="ArrowUp")pitch=bound(pitch+10,-85,85);
+    else if(e.key==="ArrowDown")pitch=bound(pitch-10,-85,85);
+    else if(e.key==="+"||e.key==="=")zoom=Math.min(5,zoom*1.1);
+    else if(e.key==="-")zoom=Math.max(.6,zoom/1.1);
+    else return;
+    e.preventDefault();redraw();
+  };
+  new ResizeObserver(redraw).observe(canvas);
+  const img=new Image();
+  img.onload=()=>{
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    URL.revokeObjectURL(img.src);
+    ready=true;redraw();
+  };
+  img.src=URL.createObjectURL(new Blob([buffer(data.images[0].bufferView)],{type:"image/png"}));
+}
+try{init()}catch(e){
+  console.error(e);
+  el("output").textContent="3D unavailable in this browser. Open Four views to inspect the model.";
+  canvas.style.background="url(Turnaround.png) center / contain no-repeat";
+}
+</script>
+</html>

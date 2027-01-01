@@ -16,7 +16,7 @@ var wheels=6.0
 var last_packet=-100
 
 static func valid_look(look,character=0):
-	if character not in [0,1]:return false
+	if character not in [0,1,2]:return false
 	var avatar=preload("res://net/avatar.gd")
 	for i in 3:
 		if look[i]<0 or look[i]>=avatar.options(character,i).size():return false

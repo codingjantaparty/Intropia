@@ -24,4 +24,14 @@ node_modules/
 .kilo/
 
 # Raw offline 3D source assets (baked runtime outputs live under Game/island/trees/ and undergrowth/)
-Game/assets/
+Game/assets/*
+# Runtime characters moved here. Keep the original walking scan offline.
+!Game/assets/Characters/
+Game/assets/Characters/female/Zoya.glb*
+Game/assets/Characters/female/Zoya_0.png*
+# Runtime Cafe Staff NPC models (exclude raw source and stale renamed copies).
+!Game/assets/NPCs/
+Game/assets/NPCs/*
+!Game/assets/NPCs/Cafe/
+Game/assets/NPCs/Cafe/Femae_StaffNPC_Intropia*
+Game/assets/NPCs/Cafe/male_c_cafestaff *

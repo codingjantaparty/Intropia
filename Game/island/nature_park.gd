@@ -29,6 +29,12 @@ var k
 var tiles={}
 var clear_spots=[]
 var groundcover={}
+var forest_near:Array[MultiMeshInstance3D]=[]
+var forest_far:Array[MultiMeshInstance3D]=[]
+var forest_shadows:Array[MultiMeshInstance3D]=[]
+var understory_rocks:Array[MultiMeshInstance3D]=[]
+var understory_grass:Array[MultiMeshInstance3D]=[]
+var cliff_objs:Array[MultiMeshInstance3D]=[]
 
 func build(builder,kit,loading=null):
 	host=builder
@@ -220,6 +226,11 @@ func social_spaces():
 func cliff():
 	# Raised stone shoulders flank a bare central chute for the future falls.
 	var f=Plan.FALLS
+	var cg=Kit.new(k.node)
+	cg.node.name="CliffRocks"
+	var corigin=Vector3(f.x,0.,f.y)
+	cg.node.position=corigin
+	cg.frame=Transform3D(Basis.IDENTITY,-corigin)
 	for row in 3:
 		for col in range(-4,5):
 			if abs(col)<1 and row>0:continue
@@ -237,9 +248,14 @@ func cliff():
 				var kind=GRANITE if (col+row+j)%3!=0 else STONE
 				var key=MODELS_GROUND.get_item_name(kind)
 				var d=size*(1.19-.22*j/layers)
-				k.put(x+sin(yaw+j)*.55,step*(j-.31),z-j*.53,d,step*2.2,d,tint,key,.04,yaw+2.4*j,.022*col)
-			k.put(x,h-size*.19,z-layers*.5,size*.94,size*.78,size*.87,"e3e3ce",MODELS_GROUND.get_item_name(MOSS),.04,yaw,.035*col)
+				cg.put(x+sin(yaw+j)*.55,step*(j-.31),z-j*.53,d,step*2.2,d,tint,key,.04,yaw+2.4*j,.022*col)
+			cg.put(x,h-size*.19,z-layers*.5,size*.94,size*.78,size*.87,"e3e3ce",MODELS_GROUND.get_item_name(MOSS),.04,yaw,.035*col)
 			L.add_prop_circle(Vector2(x,z),size*.44,h)
+	cg.finish()
+	for obj in cg.node.get_children():
+		if obj is MultiMeshInstance3D:
+			obj.visibility_range_end=260.
+			cliff_objs.append(obj)
 	for i in 4:
 		var p=Plan.LOOKOUT+Vector2(-3.,-3.+2.*i)
 		k.put(p.x,.56,p.y,.15,1.12,.15,"693f2a")
@@ -365,7 +381,9 @@ func draw_forest():
 			# so a threshold crossing can never leave an empty tile.
 			obj.custom_aabb=AABB(Vector3(-32,-1,-32),Vector3(64,28,64))
 			obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			if lod==0:obj.visibility_range_end=NEAR_RANGE
+			if lod==0:
+				obj.visibility_range_end=NEAR_RANGE
+				forest_near.append(obj)
 			else:
 				# The shadow pass only needs the silhouette. Share the light
 				# mesh and instance buffer between the sun and distant views.
@@ -378,7 +396,10 @@ func draw_forest():
 				shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 				shadow.visibility_range_end=42.
 				k.node.add_child(shadow)
+				forest_shadows.append(shadow)
 				obj.visibility_range_begin=NEAR_RANGE
+				obj.visibility_range_end=320.
+				forest_far.append(obj)
 			k.node.add_child(obj)
 
 func shade_ground(loading):
@@ -404,6 +425,9 @@ func cover(p):
 	if not groundcover.has(key):
 		var group=Kit.new(k.node)
 		group.node.name="Understory"
+		var origin=Vector3((key.x+0.5)*52.,0.,(key.y+0.5)*52.)
+		group.node.position=origin
+		group.frame=Transform3D(Basis.IDENTITY,-origin)
 		groundcover[key]=group
 	return groundcover[key]
 
@@ -523,5 +547,30 @@ func scatter(loading):
 		for obj in group.node.get_children():
 			var rock=obj.multimesh.mesh.resource_name.begins_with("forest_")
 			obj.visibility_range_end=115. if rock else 72.
-			if not rock:obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if rock:understory_rocks.append(obj)
+			else:
+				obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				understory_grass.append(obj)
+
+func apply_quality(q:int)->void:
+	var near=[12.,24.,NEAR_RANGE][q]
+	var far=[96.,190.,320.][q]
+	var sh=[0.,30.,42.][q]
+	var rock_vr=[52.,84.,115.][q]
+	var grass_vr=[28.,48.,72.][q]
+	var cliff_vr=[120.,180.,260.][q]
+	for obj in forest_near:obj.visibility_range_end=near
+	for obj in forest_far:
+		obj.visibility_range_begin=near
+		obj.visibility_range_end=far
+	for obj in forest_shadows:
+		obj.visible=q>0
+		obj.visibility_range_end=sh
+	for obj in understory_rocks:
+		obj.visibility_range_end=rock_vr
+		obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if q==0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for obj in understory_grass:obj.visibility_range_end=grass_vr
+	for obj in cliff_objs:
+		obj.visibility_range_end=cliff_vr
+		obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if q==0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 

@@ -68,6 +68,8 @@ func setup(city):
 	var world_solid=fixed("Scenery",Transform3D.IDENTITY,Vehicle.SOLID)
 	# Keep vehicles outside the pedestrian club. Walking uses the doors and stairs.
 	box(world_solid,Vector3(45,15,60),L.Nova.ORIGIN+Vector3.UP*7.5)
+	# Vehicle barrier only. The open glass doorway stays walkable.
+	box(world_solid,Vector3(24,4.5,18),L.Cafe.ORIGIN+Vector3.UP*2.25,L.Cafe.FRAME.basis)
 	for rect in L._solids:
 		var c=rect.get_center()
 		box(world_solid,Vector3(rect.size.x,10.0,rect.size.y),Vector3(c.x,5.0,c.y))

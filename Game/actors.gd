@@ -17,6 +17,36 @@ const TAXI_WHEEL=Vector3(.337,1.00,-.64)
 const PATROL_WHEEL=Vector3(.344,.89,-.56)
 const KAMRAZ_RADIUS=.378
 const TAXI_RADIUS=.354
+static var _kamraz_ext:ArrayMesh
+static var _kamraz_int:ArrayMesh
+static var _kamraz_shadow:ArrayMesh
+
+static func _init_kamraz_meshes(src:ArrayMesh)->void:
+	if _kamraz_ext!=null:return
+	var ext:=ImporterMesh.new()
+	var intr:=ImporterMesh.new()
+	for i in src.get_surface_count():
+		var mat=src.surface_get_material(i)
+		var arr:Array=src.surface_get_arrays(i)
+		var is_int:bool=mat!=null and mat.resource_name=="Interior"
+		var target:ImporterMesh=intr if is_int else ext
+		target.add_surface(src.surface_get_primitive_type(i),arr,[],{},mat,mat.resource_name if mat else "")
+	ext.generate_lods(60.0,25.0,[])
+	intr.generate_lods(60.0,25.0,[])
+	_kamraz_ext=ext.get_mesh()
+	_kamraz_int=intr.get_mesh()
+	# Compact 2-tier hull + cabin shadow proxy (24 tris vs 170,793 tris).
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for box_def in [
+		[Vector3(0.0,0.75,-0.01),Vector3(1.84,0.76,4.24)],
+		[Vector3(0.0,1.38,0.22),Vector3(1.54,0.58,2.32)],
+	]:
+		var bm:=BoxMesh.new()
+		bm.size=box_def[1]
+		var xf:=Transform3D(Basis.IDENTITY,box_def[0])
+		st.append_from(bm,0,xf)
+	_kamraz_shadow=st.commit()
 
 static func human(parent,kind):
 	var person=Node3D.new()
@@ -105,9 +135,32 @@ static func car(parent,physical=true):
 		vehicle.name="Kamraz"
 		parent.add_child(vehicle)
 	vehicle.set_meta("compact",true)
+	var body_mesh:MeshInstance3D=vehicle.get_node("Body")
+	if body_mesh.mesh is ArrayMesh:
+		_init_kamraz_meshes(body_mesh.mesh)
+		body_mesh.mesh=_kamraz_ext
+		var cabin_int:=MeshInstance3D.new()
+		cabin_int.name="Interior"
+		cabin_int.mesh=_kamraz_int
+		cabin_int.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cabin_int.lod_bias=.35
+		cabin_int.visibility_range_end=18.0
+		body_mesh.add_child(cabin_int)
+		var sh_proxy:=MeshInstance3D.new()
+		sh_proxy.name="ShadowProxy"
+		sh_proxy.mesh=_kamraz_shadow
+		sh_proxy.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		sh_proxy.visibility_range_end=52.0
+		body_mesh.add_child(sh_proxy)
 	for mesh in vehicle.find_children("*","MeshInstance3D",true,false):
+		if mesh.name=="ShadowProxy":continue
 		mesh.lod_bias=.35
-		mesh.visibility_range_end=52
+		if mesh.name=="Interior":
+			mesh.visibility_range_end=18.0
+		else:
+			mesh.visibility_range_end=52
+			if mesh.name in ["Body","DriverDoor","FrontLeft","FrontRight","RearLeft","RearRight"]:
+				mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Per-end trim follows the damaged bumper instead of hanging in midair.
 	for side in [-1,1]:
 		var trim=Kit.new(vehicle.get_node("Body"))

@@ -29,17 +29,17 @@ func bake():
 		light.rotation_degrees=Vector3(-34,[36,150][i],0)
 		light.light_energy=[1.2,1.4][i]
 		light.light_color=Color("fff1e4" if i==0 else "ffb579")
-	var columns=Avatar.options(0,1).size()+Avatar.options(1,1).size()
+	var columns=Avatar.hair_column(Hero.MODELS.size())
 	var sheet=Image.create(SIZE.x*columns,SIZE.y*Avatar.SKIN.size(),false,Image.FORMAT_RGBA8)
 	var column=0
-	for character in 2:
+	for character in Hero.MODELS.size():
 		var actor=Hero.new(character)
 		viewport.add_child(actor)
 		actor.rotation.y=PI-0.45
 		actor.pose(preload("res://motion.gd").new(),0)
 		actor.set_process(false)
-		camera.size=[0.347,0.36][character]
-		camera.position=Vector3(0,[1.665,1.531][character],4)
+		camera.size=[0.355,0.36,0.365][character]
+		camera.position=Vector3(0,[1.695,1.531,1.53][character],4)
 		await process_frame
 		for style in Avatar.options(character,1).size():
 			for tone in Avatar.SKIN.size():
@@ -51,6 +51,6 @@ func bake():
 				sheet.blit_rect(tile,Rect2i(Vector2i.ZERO,SIZE),Vector2i(column,tone)*SIZE)
 			column+=1
 		actor.free()
-	var error=sheet.save_png("res://characters/appearance_previews.png")
+	var error=sheet.save_png("res://assets/Characters/appearance_previews.png")
 	print("Appearance previews ",sheet.get_size()," ",error_string(error))
 	quit(error)

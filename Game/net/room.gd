@@ -147,9 +147,11 @@ func _poll_ws(now:int):
 			var character=int(profile.get("character",0))
 			var entry={
 				"type":"join","version":ONLINE_VERSION,"room":ws_room,
-				"nick":profile.nick,"look":[profile.look.x,profile.look.y if character==1 else 0,profile.look.z],
-				"character":character,
+				"nick":profile.nick,"look":[profile.look.x,profile.look.y if character!=0 else 0,profile.look.z],
+				"character":mini(character,1),
 			}
+			# Pre-Zoya v7 servers fall back to the original female avatar.
+			if character==2:entry.model=2
 			if character==0:entry.hairstyle=profile.look.y
 			ws_send_json(entry)
 		while ws.get_available_packet_count()>0:

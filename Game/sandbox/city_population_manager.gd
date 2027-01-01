@@ -124,27 +124,40 @@ func tick(dt):
 	for n in walkers:
 		if not n.visible:continue
 		var far=n.position.distance_to(g.pos)>c.despawnRadius
-		if far or (ped_count>=c.pedCap and not g.combat.busy(n) and bus.heat.witness!=bus.pedestrians[n]) or (ped_count>=target and outside(n.position) and not g.combat.busy(n) and bus.heat.witness!=bus.pedestrians[n]):
-			hide_actor(n)
+		var unseen=outside(n.position)
+		if (far and unseen) or (ped_count>=c.pedCap and unseen and not g.combat.busy(n) and bus.heat.witness!=bus.pedestrians[n]) or (ped_count>=target and unseen and not g.combat.busy(n) and bus.heat.witness!=bus.pedestrians[n]):
+			if g.world_manager:g.world_manager.release_actor(n)
+			else:hide_actor(n)
 			recycled+=1
 		else:ped_count+=1
 	if ped_count<target:
 		var point=spot()
 		if point!=null:
-			var free=null
-			for n in walkers:
-				if not n.visible:
-					free=n
-					break
-			if not free and walkers.size()<c.pedCap:
-				free=g.Actors.human(g,g.Actors.civilian_kind(walkers.size()))
-				walkers.append(free)
-				g.combat.register_actor(free)
-				bus.add_ped(free)
-			if free:
-				wake(free,point)
-				spawned+=1
+			if g.world_manager:
+				var wm=g.world_manager
+				var kind=g.Actors.civilian_kind(walkers.size())
+				wm.queue_spawn(func():
+					var pooled=wm.acquire_actor(kind,point)
+					if not walkers.has(pooled):walkers.append(pooled)
+					wake(pooled,point)
+					spawned+=1
+				)
 				ped_count+=1
+			else:
+				var free=null
+				for n in walkers:
+					if not n.visible:
+						free=n
+						break
+				if not free and walkers.size()<c.pedCap:
+					free=g.Actors.human(g,g.Actors.civilian_kind(walkers.size()))
+					walkers.append(free)
+					g.combat.register_actor(free)
+					bus.add_ped(free)
+				if free:
+					wake(free,point)
+					spawned+=1
+					ped_count+=1
 	car_count=1+g.parked.size()-int(g.parked.has(g.fleet[0]))
 	for v in g.traffic:
 		if g.parked.has(v) or not v.visible:continue

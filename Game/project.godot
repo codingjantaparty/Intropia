@@ -23,6 +23,7 @@ lights_and_shadows/directional_shadow/size=2048
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=1
 mesh_lod/lod_change/threshold_pixels=2.0
 textures/vram_compression/import_s3tc_bptc=true
+textures/vram_compression/import_etc2_astc=true
 [debug]
 file_logging/enable_file_logging=false
 file_logging/enable_file_logging.pc=false

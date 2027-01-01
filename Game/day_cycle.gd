@@ -16,6 +16,7 @@ var last_update=-1.0
 var last_tick=0
 var glow_texture:ImageTexture
 var pool_material=StandardMaterial3D.new()
+var _pool_mesh:PlaneMesh
 
 func setup(host):
 	game=host
@@ -26,6 +27,8 @@ func setup(host):
 			var opacity=pow(maxf(0.0,1-r),3)*0.63+0.37*exp(-r*20.0)
 			image.set_pixel(x,y,Color(1,1,1,opacity))
 	glow_texture=ImageTexture.create_from_image(image)
+	_pool_mesh=PlaneMesh.new()
+	_pool_mesh.size=Vector2.ONE
 	pool_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	pool_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	pool_material.blend_mode=BaseMaterial3D.BLEND_MODE_ADD
@@ -43,8 +46,8 @@ func setup(host):
 # The single city-wide road mesh can exceed the mobile renderer's per-mesh light limit.
 func road_pool(parent,x,z,width,length_m):
 	var pool=MeshInstance3D.new()
-	pool.mesh=PlaneMesh.new()
-	pool.mesh.size=Vector2(width,length_m)
+	pool.mesh=_pool_mesh
+	pool.scale=Vector3(width,1.0,length_m)
 	pool.material_override=pool_material
 	pool.position=Vector3(x,0.035,z)
 	pool.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -105,6 +108,7 @@ func apply():
 	var day=smoothstep(0.18,0.49,solar.y)
 	var night=1.0-smoothstep(-0.34,0.08,solar.y)
 	var dusk=1-day-night
+	if game.district.builder:game.district.builder.cafe.set_day(day,dusk,night)
 	light_level=1.0-smoothstep(-0.105,0.105,solar.y)
 	var facades=preload("res://island/map.gd").facade
 	if facades:facades.set_shader_parameter("evening",light_level)
@@ -131,7 +135,9 @@ func apply():
 			lamp.visible=spots_on
 			lamp.light_energy=light_level*3.6
 		for light in headlights:
-			light.visible=spots_on
+			var veh=light.get_parent().get_parent() if light.get_parent() else null
+			var keep=spot_quality==2 or (veh!=null and (veh==game.car or not game.parked.get(veh,true)))
+			light.visible=spots_on and keep
 			light.light_energy=light_level*(2.1 if light.spot_range>15 else 1.65)
 		for sprite in glows:
 			sprite.visible=light_level>0.001
@@ -151,7 +157,9 @@ func apply_quality(q):
 		lamp.distance_fade_begin=fade_b
 		lamp.distance_fade_length=fade_l
 	for light in headlights:
-		light.visible=spots_on
+		var veh=light.get_parent().get_parent() if light.get_parent() else null
+		var keep=spot_quality==2 or (veh!=null and (veh==game.car or not game.parked.get(veh,true)))
+		light.visible=spots_on and keep
 		light.distance_fade_begin=fade_b+4.0
 		light.distance_fade_length=fade_l+2.0
 	last_light_level=light_level

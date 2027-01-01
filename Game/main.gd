@@ -122,6 +122,12 @@ var studio:Node3D
 var hangouts=preload("res://net/hangouts.gd").new()
 var city=preload("res://sandbox/world_event_bus.gd").new()
 var combat=preload("res://combat.gd").new()
+var world_manager
+
+func cafe_staff():
+	if district and district.builder and district.builder.cafe:
+		return district.builder.cafe.staff_mgr
+	return null
 
 # Standalone scenes and capture tools keep synchronous setup. Interactive
 # sessions enter the tree with processing disabled until setup completes.
@@ -199,6 +205,7 @@ func setup(loading=null):
 	var g_tex:Texture2D=preload("res://island/terrain_weights.png")
 	_ground_img=g_tex.get_image()
 	if _ground_img and _ground_img.is_compressed():_ground_img.decompress()
+	if _ground_img and _ground_img.get_width()>512:_ground_img.resize(512,512,Image.INTERPOLATE_NEAREST)
 	walk_pool=load_foley_pool("walk",8,1.035,0.8)
 	load_table_posture()
 	run_pool=load_foley_pool("run",6,1.04,0.9)
@@ -246,6 +253,8 @@ func setup(loading=null):
 		add_child(region)
 	if loading:await loading.stage(89.,"Setting up physics")
 	city.setup(self)
+	district.setup_manager(self)
+	world_manager=district.world_manager
 	hud.game=self
 	add_child(hud)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -269,6 +278,10 @@ func setup(loading=null):
 		toggle_vehicle()
 		screenshot=true
 	camera_update(0.0)
+	if loading and DisplayServer.get_name()!="headless" and not test and not screenshot:
+		await loading.stage(98.,"Warming up graphics")
+		await _prewarm_shaders()
+		camera_update(0.0)
 	if not (test or screenshot):Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 	if reel:
 		toggle_studio()
@@ -284,18 +297,38 @@ func setup(loading=null):
 		if args.has("jump"):studio.mode=3
 	if test:verify.call_deferred()
 
+var _shade_mesh:CylinderMesh
+
+func _prewarm_shaders():
+	var saved_pos=cam.global_position
+	var saved_basis=cam.global_basis
+	var saved_fov=cam.fov
+	cam.fov=75.0
+	for shot in [
+		[Vector3(-130,6,-145),Vector3(-165,1,-185)],
+		[Vector3(120,8,-120),Vector3(145,6,-175)],
+		[Vector3(128,6,36),Vector3(172,4,36)],
+	]:
+		cam.global_position=shot[0]
+		cam.look_at(shot[1],Vector3.UP)
+		await get_tree().process_frame
+	cam.global_position=saved_pos
+	cam.global_basis=saved_basis
+	cam.fov=saved_fov
+
 func shade(parent,w,d):
+	if _shade_mesh==null:
+		_shade_mesh=CylinderMesh.new()
+		_shade_mesh.height=0.003
+		_shade_mesh.top_radius=1
+		_shade_mesh.bottom_radius=1
+		var m=StandardMaterial3D.new()
+		m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color=Color(0.09,0.047,0.14,0.45)
+		_shade_mesh.material=m
 	var blob=MeshInstance3D.new()
-	var mesh=CylinderMesh.new()
-	mesh.height=0.003
-	mesh.top_radius=1
-	mesh.bottom_radius=1
-	var m=StandardMaterial3D.new()
-	m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color=Color(0.09,0.047,0.14,0.45)
-	mesh.material=m
-	blob.mesh=mesh
+	blob.mesh=_shade_mesh
 	blob.scale=Vector3(w,1,d)
 	blob.position.y=0.032
 	blob.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -407,6 +440,7 @@ func reset():
 	select_vehicle(fleet[0])
 	seated_player.hide()
 	pos=IslandLayout.Nova.START if IslandLayout.Nova.start_here and not room else Vector3(0,0,22.0)
+	if IslandLayout.Cafe.start_here and not room:pos=IslandLayout.Cafe.START
 	ground=0.0
 	if room:
 		var spawn=room.State.initial(room.members[room.me])
@@ -414,6 +448,7 @@ func reset():
 		room.apply_all_vehicles()
 	_prev_car_xform=car.transform
 	city.reset()
+	if world_manager:world_manager.on_reset()
 	district.update_at(pos,true)
 	wheel_roll=0
 	player.position=pos
@@ -422,6 +457,9 @@ func reset():
 	yaw=0 if not room else atan2(pos.x,pos.z)
 	if IslandLayout.Nova.start_here and not room:
 		yaw=-PI/2.
+		player.rotation.y=yaw
+	if IslandLayout.Cafe.start_here and not room:
+		yaw=IslandLayout.Cafe.YAW
 		player.rotation.y=yaw
 	orbit=0
 	pitch=0.095
@@ -562,6 +600,10 @@ func _input(e):
 					save_seat_posture(seat,cur_p)
 					tell("Default posture saved: "+plist[clampi(cur_p,0,plist.size()-1)])
 					return
+				if e.keycode==KEY_O and seat and seat.get("cafe",false):
+					var cs=cafe_staff()
+					if cs:cs.request_table_service(self,solo_action.index)
+					return
 			if e.keycode in [KEY_E,KEY_C,KEY_L,KEY_SPACE,KEY_Z,KEY_B,KEY_W,KEY_A,KEY_S,KEY_D]:
 				if e.keycode==KEY_L and solo_action.kind=="emote" and not solo_action.has("lie") and not solo_action.end:
 					if ground_clear(true):Rest.recline(solo_action,Time.get_ticks_msec())
@@ -579,6 +621,8 @@ func _input(e):
 			KEY_F6:
 				if not paused:cycle.advance(city.cfg.clockSeconds)
 			KEY_F2:set_quality((quality+1)%3)
+			KEY_F7:
+				if world_manager:world_manager.debug_visible=not world_manager.debug_visible
 			KEY_F11:
 				get_window().mode=Window.MODE_FULLSCREEN if get_window().mode==Window.MODE_WINDOWED else Window.MODE_WINDOWED
 			KEY_T:
@@ -596,7 +640,7 @@ func _input(e):
 				if riding():ride.stop(self)
 				elif solo_action:
 					stop_solo_emote()
-				elif not paused and not city.body.down and not city.stall.interact(city):toggle_vehicle()
+				elif not paused and not city.body.down and not city.stall.interact(city) and not (cafe_staff() and cafe_staff().interact_counter(self)):toggle_vehicle()
 			KEY_Z:
 				if not social and not paused and not driving and not riding() and not city.body.down:
 					if solo_action.get("kind","")=="emote" and solo_action.get("index",-1)==2:stop_solo_emote()
@@ -765,6 +809,7 @@ func _begin_enter_vehicle(vehicle:Node3D):
 	ground=0
 
 func select_vehicle(vehicle):
+	if world_manager:world_manager.wake_entity(vehicle)
 	car=vehicle
 	chassis=car.get_node_or_null("Body")
 	wheels.clear()
@@ -931,6 +976,8 @@ func free_walk(p):
 		var local=vehicle.to_local(p)
 		var half=Actors.size_of(vehicle)+Vector2(.28,.28)
 		if absf(local.x)<half.x and absf(local.z)<half.y:return false
+	var cs=cafe_staff()
+	if cs and cs.blocks_player(Vector3(p.x,next_y,p.z),.34):return false
 	return clear_at(Vector3(p.x,next_y,p.z),.34,next_y>0.25)
 
 func car_clear(p,a):
@@ -1383,6 +1430,8 @@ func _physics_process(dt):
 		ride.update(self,dt)
 		engine.volume_db=-80
 		city.tick(dt)
+		var cs_r=cafe_staff()
+		if cs_r:cs_r.tick(dt,self)
 		city.impacts.snapshot()
 		return
 	if car_entry.active:
@@ -1429,6 +1478,8 @@ func _physics_process(dt):
 	camera_update(dt)
 	combat.tick(dt)
 	city.tick(dt)
+	var cs=cafe_staff()
+	if cs:cs.tick(dt,self)
 	city.impacts.snapshot()
 
 func _process(_dt):
@@ -1478,7 +1529,17 @@ func verify_empty_streets():
 		for i in 5:
 			city.tick(1.0)
 			city.population.tick(1.0)
-		assert(find_children("*","Skeleton3D",true,false).size()==2) # Player and seated player
+		var non_staff_skels=0
+		for sk in find_children("*","Skeleton3D",true,false):
+			var cur:Node=sk
+			var is_staff=false
+			while cur:
+				if cur.get_meta("cafe_staff",false):
+					is_staff=true
+					break
+				cur=cur.get_parent()
+			if not is_staff:non_staff_skels+=1
+		assert(non_staff_skels==2) # Player and seated player (cafe staff excluded)
 		assert(people.is_empty() and combat.targets.is_empty() and combat.router.brains.is_empty())
 		assert(city.pedestrians.is_empty() and city.traffic.is_empty() and city.hijack.drivers.is_empty())
 		assert(city.population.units.is_empty() and not city.population.patrol.seat and city.heat.level==0)
@@ -1513,7 +1574,9 @@ func verify():
 			assert((node.position.z<0)==wheel.begins_with("Front"))
 			assert((node.position.x<0)==wheel.ends_with("Left"))
 	verify_empty_streets()
-	assert(not free_walk(shared_cars[1].position) and not car_clear(shared_cars[2].position,0))
+	assert(not free_walk(shared_cars[1].position))
+	if world_manager:world_manager.wake_entity(shared_cars[2])
+	assert(not car_clear(shared_cars[2].position,0))
 	select_vehicle(shared_cars[2])
 	move_car(1.0/60,1,1,false)
 	for _i in 12:await get_tree().physics_frame

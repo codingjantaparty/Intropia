@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dvkgtwnkg7ews"
 path.s3tc="res://.godot/imported/stone.jpg-1e7943e22b4d5b8d5e380d0cbd78ec9e.s3tc.ctex"
+path.etc2="res://.godot/imported/stone.jpg-1e7943e22b4d5b8d5e380d0cbd78ec9e.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://island/undergrowth/stone.jpg"
-dest_files=["res://.godot/imported/stone.jpg-1e7943e22b4d5b8d5e380d0cbd78ec9e.s3tc.ctex"]
+dest_files=["res://.godot/imported/stone.jpg-1e7943e22b4d5b8d5e380d0cbd78ec9e.s3tc.ctex", "res://.godot/imported/stone.jpg-1e7943e22b4d5b8d5e380d0cbd78ec9e.etc2.ctex"]
 
 [params]
 

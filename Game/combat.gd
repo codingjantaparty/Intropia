@@ -1,5 +1,8 @@
 extends Node3D
 const Bat=preload("res://bat.gd")
+const Layout=preload("res://island/layout.gd")
+const ParkPlan=preload("res://island/park_plan.gd")
+const Terrain=preload("res://island/terrain.gd")
 const GRAVITY=Vector3(0,-9.81,0)
 var arc_points=PackedVector3Array()
 const Brain=preload("res://melee/npc_combat_brain.gd")
@@ -133,7 +136,7 @@ func begin(kind):
 	if kind!="throw":
 		if not melee.start(weapon_id()):return
 	else:router.fx.sound(["whoosh1","whoosh2"],hand(),8)
-	trace_aim()
+	trace_aim(true)
 	action=kind
 	game.city.brandish(true)
 	clock=0
@@ -144,12 +147,14 @@ func begin(kind):
 
 func floor_y(p):
 	var p2=Vector2(p.x,p.z)
-	const Layout=preload("res://island/layout.gd")
 	if Layout.DOCK_RECT.has_point(p2):return Layout.DOCK_HEIGHT
+	if p.x<0. and p.z>45. and p.z<160.:
+		var cafe_y=Layout.Cafe.floor_y(p)
+		if cafe_y>0.:return maxf(cafe_y,Layout.sidewalk_height(p2))
 	if Layout.Nova.SITE.has_point(p2):
 		return Layout.Nova.floor_y(p)
-	var deck=maxf(preload("res://island/park_plan.gd").deck_y(p2),Layout.coaster_deck_y(p2,p.y))
-	return maxf(maxf(deck,Layout.sidewalk_height(p2)),preload("res://island/terrain.gd").height(p2))
+	var deck=maxf(ParkPlan.deck_y(p2),Layout.coaster_deck_y(p2,p.y))
+	return maxf(maxf(deck,Layout.sidewalk_height(p2)),Terrain.height(p2))
 
 func solid(p,vehicles=game.fleet):
 	if not game.clear_at(p,0.04,true):return true
@@ -168,30 +173,47 @@ func body_at(p,margin=0.0,actors=targets):
 		if d.length_squared()<pow(0.315+margin,2):return npc
 	return null
 
-func trace_aim():
+func trace_aim(force:bool=false):
 	aim_actor=null
 	var direction=-game.cam.global_basis.z
 	var start=game.cam.global_position
 	var near=maxf(0.0,(game.player.position+Vector3.UP*1.32-start).dot(direction))
-	# Reject off-ray objects once rather than per sample. The bounding circles
-	# enclose the full horizontal footprints, including rotated vehicles.
-	var vehicles=[]
-	var actors=[]
 	var origin=Vector2(start.x,start.z)
 	var end=origin+Vector2(direction.x,direction.z)*(near+30)
-	for v in game.fleet:
-		if not v.visible:continue
-		var center=Vector2(v.position.x,v.position.z)
-		if Geometry2D.get_closest_point_to_segment(center,origin,end).distance_squared_to(center)<=game.Actors.size_of(v).length_squared():vehicles.append(v)
+	var actors=[]
 	for n in targets:
 		if not n.visible:continue
 		var center=Vector2(n.position.x,n.position.z)
 		if Geometry2D.get_closest_point_to_segment(center,origin,end).distance_squared_to(center)<.11:actors.append(n)
-	for i in 226:
-		aim_point=start+direction*(near+0.13*i)
+	# Skip expensive 226-step terrain/solid raymarch when idle with no NPC near the aim line
+	# (begin() always calls trace_aim(true) directly when attacking/throwing).
+	if not force and not aiming and action=="" and actors.is_empty():
+		aim_point=start+direction*(near+12.0)
+		return
+	var vehicles=[]
+	for v in game.fleet:
+		if not v.visible:continue
+		var center=Vector2(v.position.x,v.position.z)
+		if Geometry2D.get_closest_point_to_segment(center,origin,end).distance_squared_to(center)<=game.Actors.size_of(v).length_squared():vehicles.append(v)
+	var max_d=29.25
+	var hit_d=max_d
+	var step_c=0.52
+	var d=0.0
+	while d<=max_d:
+		var q=start+direction*(near+d)
+		if q.y<=floor_y(q)+0.035 or solid(q,vehicles) or body_at(q,0,actors)!=null:
+			hit_d=d
+			break
+		d+=step_c
+	var start_f=maxf(0.0,hit_d-step_c)
+	var end_f=minf(max_d,hit_d+0.13)
+	var f=start_f
+	while f<=end_f:
+		aim_point=start+direction*(near+f)
 		if aim_point.y<=floor_y(aim_point)+0.035 or solid(aim_point,vehicles):break
 		aim_actor=body_at(aim_point,0,actors)
 		if aim_actor:break
+		f+=0.13
 	aim_point.y=maxf(floor_y(aim_point)+0.045,aim_point.y)
 
 const CARRY=Vector3(.25,-.57,-.79)

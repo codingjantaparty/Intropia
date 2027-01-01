@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://fqj0q52lcybt"
 path.s3tc="res://.godot/imported/moss.jpg-2ae3dd189a1290fa64e0c050b4b384ec.s3tc.ctex"
+path.etc2="res://.godot/imported/moss.jpg-2ae3dd189a1290fa64e0c050b4b384ec.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://island/undergrowth/moss.jpg"
-dest_files=["res://.godot/imported/moss.jpg-2ae3dd189a1290fa64e0c050b4b384ec.s3tc.ctex"]
+dest_files=["res://.godot/imported/moss.jpg-2ae3dd189a1290fa64e0c050b4b384ec.s3tc.ctex", "res://.godot/imported/moss.jpg-2ae3dd189a1290fa64e0c050b4b384ec.etc2.ctex"]
 
 [params]
 

@@ -693,7 +693,11 @@ wss.on("connection", (ws, req) => {
       if (hasPrivateInfo(rawNick)) return sendJson(ws, { type: "denied", reason: "Display name cannot contain phone, email, or IP." });
       const look = msg.look;
       if (!validLook(look)) return sendJson(ws, { type: "denied", reason: "Invalid avatar selection." });
-      const character = msg.character === 1 ? 1 : 0;
+      const selected = msg.character ?? 0;
+      if (![0, 1, 2].includes(selected)) {
+        return sendJson(ws, { type: "denied", reason: "Invalid character." });
+      }
+      const character = selected === 1 && msg.model === 2 ? 2 : selected;
       const hairstyle = character === 0 ? (msg.hairstyle ?? 0) : 0;
       if (!Number.isInteger(hairstyle) || hairstyle < 0 || hairstyle >= 6) {
         return sendJson(ws, { type: "denied", reason: "Invalid hairstyle." });
